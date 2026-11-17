@@ -26,6 +26,8 @@ def test_database_creates_all_required_tables(tmp_path):
         "followups": {"customer_id", "deal_id", "due_date", "reason", "completed"},
         "conversations": {"title", "messages"},
         "memories": {"category", "content", "source", "approved"},
+        "knowledge_documents": {"filename", "file_path", "content_hash", "chunk_count"},
+        "knowledge_chunks": {"document_id", "chunk_index", "content", "embedding"},
     }
     assert set(expected_columns).issubset(set(inspector.get_table_names()))
     for table_name, expected in expected_columns.items():
@@ -43,7 +45,24 @@ def test_engine_uses_supplied_sqlite_path(tmp_path):
 
 
 def test_config_loader_reads_supplied_pay_plan():
-    config = load_config()
-
-    assert config["pay_plan"]["flat_per_unit"] == 200
-    assert config["pay_plan"]["pack_default"] == 500
+    assert load_config() == {
+        "pay_plan": {
+            "flat_per_unit": 200,
+            "front_end_commission_pct": 0.05,
+            "mini_deal_flat": 100,
+            "mini_threshold": 500,
+            "flat_stacks_on_mini": False,
+            "volume_bonus_tiers": [
+                {"units": 10, "bonus": 500},
+                {"units": 15, "bonus": 1000},
+                {"units": 20, "bonus": 2000},
+            ],
+            "back_end_spiff_pct": 0.03,
+            "csi_bonus": 300,
+            "onstar_activation_bonus": 25,
+            "onstar_retention_bonus": 50,
+            "pack_default": 500,
+            "holdback_pct_of_invoice": 0.03,
+        },
+        "assistant": {"model": "gemini-2.5-flash"},
+    }

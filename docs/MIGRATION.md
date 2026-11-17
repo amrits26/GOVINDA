@@ -16,12 +16,8 @@ The GOVINDA workspace was empty when inspected. It contains no application, busi
 | Documents and customer records | None | No upload or extraction workflow in this milestone. Do not introduce SSNs, full addresses, or credit applications. |
 | Existing files to delete | None | Nothing to delete. |
 
-## Clean-slate implementation order
+## Implementation status
 
-1. Establish `core/` calculation contracts and validated, config-driven pay-plan terms from the salesperson's written plan. Do not invent rates, minis, thresholds, or other compensation defaults.
-2. Add and test deterministic payment, commissionable-front, and monthly compensation functions. The desk-provided front gross is final under the confirmed Option A rule; never subtract trade over-allowance from it again. Optional invoice, pack, and holdback estimators are labeled estimates and cannot override it. Encode explicit inclusion flags for holdback, doc fee, and factory incentives.
-3. Build the first Streamlit screen as a live pencil showing payment, commissionable gross, mini status, pay, and the formula as the user types. Keep draft inputs ephemeral until the user reviews and confirms a save.
-4. Add local SQLite/SQLAlchemy persistence for explicitly confirmed records when needed. Preserve the local-only, minimal-customer-data policy and use a salesperson-chosen nickname rather than a full name from a document.
-5. Add FastAPI, the React/TypeScript/Vite/Tauri UI, ChromaDB, and the OpenAI Responses API provider integration only in their later milestones, all reusing `core/` and respecting explicit review/confirmation boundaries.
+The Foundation, config-driven gross/pay calculations, local SQLite persistence, MTD dashboard, and Streamlit Deal Entry flow have been implemented. The UI uses desk commissionable front over the formula estimate, selects the higher of flat or front percentage, uses an explicit non-stacking mini default, and gates CSI monthly. The user-provided YAML is loaded as supplied; its terms have not been independently verified against a separate written pay plan. Desk front gross follows the confirmed Option A rule and is not adjusted for trade over-allowance a second time. Draft calculations are preview-only until explicitly confirmed and saved.
 
-No code has been moved, rewritten, or deleted. This document records a clean-slate path; it does not authorize implementation of later milestones. Document upload is expressly out of scope for the first live-pencil milestone.
+No legacy code was moved, rewritten, or deleted because the workspace was a clean slate. FastAPI, the React/TypeScript/Vite/Tauri UI, ChromaDB, and the OpenAI Responses API provider remain later milestones. Document upload remains out of scope.

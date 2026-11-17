@@ -1,11 +1,9 @@
-# These values were explicitly supplied as placeholders and are not confirmed
-# against the written pay plan. Do not use them for compensation calculations
-# until verified. Milestone 1 only loads this file; it performs no calculations.
 pay_plan:
   flat_per_unit: 200
   front_end_commission_pct: 0.05
   mini_deal_flat: 100
   mini_threshold: 500
+  flat_stacks_on_mini: false
   volume_bonus_tiers:
     - {units: 10, bonus: 500}
     - {units: 15, bonus: 1000}
@@ -16,3 +14,6 @@ pay_plan:
   onstar_retention_bonus: 50
   pack_default: 500
   holdback_pct_of_invoice: 0.03
+
+assistant:
+  model: gemini-2.5-flash

@@ -8,3 +8,4 @@ data/*.db
 data/*.db-*
 uploads/*
 !uploads/.gitkeep
+knowledge_base/uploads/

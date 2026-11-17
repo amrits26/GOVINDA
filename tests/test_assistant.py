@@ -1,0 +1,219 @@
+from types import SimpleNamespace
+
+import core.assistant as assistant
+from core.tools import TOOL_FUNCTIONS
+from httpx import Request, Response
+from openai import RateLimitError
+
+
+class FakeCompletions:
+    def __init__(self, response=None, error=None):
+        self.response = response
+        self.error = error
+        self.kwargs = None
+
+    def create(self, **kwargs):
+        self.kwargs = kwargs
+        if self.error is not None:
+            raise self.error
+        return self.response
+
+
+class FakeOpenAI:
+    completions = None
+    init_kwargs = None
+
+    def __init__(self, **kwargs):
+        type(self).init_kwargs = kwargs
+        self.chat = SimpleNamespace(completions=type(self).completions)
+
+
+def test_call_llm_returns_content_and_uses_configured_gemini_endpoint(monkeypatch):
+    FakeOpenAI.completions = FakeCompletions(
+        SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="Hello."))])
+    )
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(assistant, "load_config", lambda: {"assistant": {"model": "gemini-test"}})
+    monkeypatch.setattr(assistant, "OpenAI", FakeOpenAI)
+
+    result = assistant.call_llm([{"role": "user", "content": "Hi"}])
+
+    assert result == {
+        "content": "Hello.",
+        "stream": None,
+        "tool_calls": [],
+        "error": None,
+    }
+    assert FakeOpenAI.init_kwargs["base_url"] == assistant.GEMINI_BASE_URL
+    assert FakeOpenAI.completions.kwargs["model"] == "gemini-test"
+    assert FakeOpenAI.completions.kwargs["messages"][0] == {
+        "role": "system",
+        "content": assistant.SYSTEM_PROMPT,
+    }
+
+
+def test_call_llm_reports_missing_api_key(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(assistant, "load_dotenv", lambda *args, **kwargs: False)
+
+    result = assistant.call_llm([{"role": "user", "content": "Hi"}])
+
+    assert result["content"] is None
+    assert result["stream"] is None
+    assert "GEMINI_API_KEY is missing" in result["error"]
+
+
+def test_call_llm_handles_provider_errors_without_leaking_details(monkeypatch):
+    FakeOpenAI.completions = FakeCompletions(error=RuntimeError("private provider detail"))
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(assistant, "load_config", lambda: {"assistant": {"model": "gemini-test"}})
+    monkeypatch.setattr(assistant, "OpenAI", FakeOpenAI)
+
+    result = assistant.call_llm([{"role": "user", "content": "Hi"}])
+
+    assert result["content"] is None
+    assert result["stream"] is None
+    assert "could not complete" in result["error"]
+    assert "private provider detail" not in result["error"]
+
+
+def test_call_llm_handles_rate_limits(monkeypatch):
+    response = Response(429, request=Request("POST", "https://example.test"))
+    FakeOpenAI.completions = FakeCompletions(
+        error=RateLimitError("private rate-limit detail", response=response, body=None)
+    )
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(assistant, "load_config", lambda: {"assistant": {"model": "gemini-test"}})
+    monkeypatch.setattr(assistant, "OpenAI", FakeOpenAI)
+
+    result = assistant.call_llm([{"role": "user", "content": "Hi"}])
+
+    assert result["content"] is None
+    assert result["error"] == "Gemini rate limit reached. Wait a moment and retry."
+
+
+def test_call_llm_returns_stream_and_forwards_tools(monkeypatch):
+    stream = iter(["mock chunk"])
+    tools = [{"type": "function", "function": {"name": "lookup"}}]
+    FakeOpenAI.completions = FakeCompletions(response=stream)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(assistant, "load_config", lambda: {"assistant": {"model": "gemini-test"}})
+    monkeypatch.setattr(assistant, "OpenAI", FakeOpenAI)
+
+    result = assistant.call_llm(
+        [{"role": "user", "content": "Hi"}], tools=tools, stream=True
+    )
+
+    assert result["stream"] is stream
+    assert result["content"] is None
+    assert result["error"] is None
+    assert FakeOpenAI.completions.kwargs["stream"] is True
+    assert FakeOpenAI.completions.kwargs["tools"] == tools
+
+
+def test_agent_executes_tool_and_returns_tool_result_in_history(monkeypatch):
+    responses = iter(
+        [
+            {
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "call-recent",
+                        "type": "function",
+                        "function": {"name": "get_recent_deals", "arguments": "{\"limit\": 1}"},
+                    }
+                ],
+                "error": None,
+            },
+            {"content": "Your latest deal was a Trax.", "tool_calls": [], "error": None},
+        ]
+    )
+    monkeypatch.setattr(assistant, "call_llm", lambda *args, **kwargs: next(responses))
+    monkeypatch.setitem(
+        TOOL_FUNCTIONS,
+        "get_recent_deals",
+        lambda limit=5: [{"model": "Trax", "total_gross": 1200.0}],
+    )
+
+    result = assistant.run_govinda_agent("What was my latest deal?", [])
+
+    assert result["response"] == "Your latest deal was a Trax."
+    assert result["tools_used"] == ["get_recent_deals"]
+    assert result["pending_actions"] == []
+    tool_message = next(message for message in result["history"] if message["role"] == "tool")
+    assert tool_message["tool_call_id"] == "call-recent"
+    assert "Trax" in tool_message["content"]
+
+
+def test_agent_keeps_new_deal_as_pending_until_user_confirmation(monkeypatch):
+    responses = iter(
+        [
+            {
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "call-log",
+                        "type": "function",
+                        "function": {
+                            "name": "log_new_deal",
+                            "arguments": "{\"stock_number\":\"S-1\",\"year\":2026,\"model\":\"Equinox\",\"sale_price\":40000,\"cost\":37000}",
+                        },
+                    }
+                ],
+                "error": None,
+            },
+            {
+                "content": "I prepared the deal draft. Please review it before saving.",
+                "tool_calls": [],
+                "error": None,
+            },
+        ]
+    )
+    monkeypatch.setattr(assistant, "call_llm", lambda *args, **kwargs: next(responses))
+    monkeypatch.setitem(
+        TOOL_FUNCTIONS,
+        "log_new_deal",
+        lambda **kwargs: '{"status":"confirmation_required","projected_deal_pay":200}',
+    )
+
+    result = assistant.run_govinda_agent("Log a new Equinox deal.", [])
+
+    assert result["tools_used"] == ["log_new_deal"]
+    assert len(result["pending_actions"]) == 1
+    assert result["pending_actions"][0]["draft"]["status"] == "confirmation_required"
+
+
+def test_agent_keeps_memory_proposal_pending_for_ui_approval(monkeypatch):
+    responses = iter(
+        [
+            {
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "call-memory",
+                        "type": "function",
+                        "function": {
+                            "name": "remember_fact",
+                            "arguments": (
+                                '{"content":"My manager is Dave",'
+                                '"category":"personal"}'
+                            ),
+                        },
+                    }
+                ],
+                "error": None,
+            },
+            {
+                "content": "Should I save this to memory?",
+                "tool_calls": [],
+                "error": None,
+            },
+        ]
+    )
+    monkeypatch.setattr(assistant, "call_llm", lambda *args, **kwargs: next(responses))
+
+    result = assistant.run_govinda_agent("Remember that my manager is Dave.", [])
+
+    assert result["response"] == "Should I save this to memory?"
+    assert result["tools_used"] == ["remember_fact"]
+    assert result["pending_actions"][0]["draft"]["status"] == "confirmation_required"

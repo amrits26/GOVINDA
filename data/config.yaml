@@ -1,0 +1,19 @@
+pay_plan:
+  flat_per_unit: 200
+  front_end_commission_pct: 0.05
+  mini_deal_flat: 100
+  mini_threshold: 500
+  flat_stacks_on_mini: false
+  volume_bonus_tiers:
+    - {units: 10, bonus: 500}
+    - {units: 15, bonus: 1000}
+    - {units: 20, bonus: 2000}
+  back_end_spiff_pct: 0.03
+  csi_bonus: 300
+  onstar_activation_bonus: 25
+  onstar_retention_bonus: 50
+  pack_default: 500
+  holdback_pct_of_invoice: 0.03
+
+assistant:
+  model: gemini-2.5-flash

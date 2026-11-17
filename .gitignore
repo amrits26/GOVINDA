@@ -218,3 +218,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local GOVINDA configuration and runtime data
+.env.*
+!.env.example
+data/*.db
+data/*.db-*
+uploads/*
+!uploads/.gitkeep
+knowledge_base/uploads/

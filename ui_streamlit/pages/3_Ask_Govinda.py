@@ -6,6 +6,7 @@ import streamlit as st
 from sqlalchemy.orm import Session
 
 from core.assistant import run_govinda_agent, summarize_tool_result
+from core.coaching import save_coaching_insight as persist_coaching_insight
 from core.db import Conversation, create_db, get_engine
 from core.memory import save_memory
 from core.tools import TOOL_FUNCTIONS
@@ -172,8 +173,22 @@ for message in st.session_state["chat_messages"]:
 
 audio_recording = st.audio_input("Record a message")
 st.caption("Record a voice message to transcribe it with Google Speech Recognition.")
-typed_prompt = st.chat_input("Ask GOVINDA")
-prompt = typed_prompt
+prompt = None
+if st.session_state.get("pending_coaching_prompt"):
+    with st.form("coaching_request"):
+        coaching_request = st.text_area(
+            "Coaching request",
+            value=st.session_state["pending_coaching_prompt"],
+            key="coaching_request_text",
+        )
+        send_coaching_request = st.form_submit_button("Send coaching request")
+    if send_coaching_request:
+        prompt = coaching_request.strip()
+        st.session_state.pop("pending_coaching_prompt", None)
+
+typed_prompt = st.chat_input("Ask GOVINDA", key="chat_prompt")
+if prompt is None:
+    prompt = typed_prompt
 if audio_recording is not None:
     audio_bytes = audio_recording.getvalue()
     audio_digest = hashlib.sha256(audio_bytes).hexdigest()
@@ -280,6 +295,64 @@ if st.session_state.get("pending_actions"):
                             )
                         st.rerun()
                 if st.button("Discard Proposal", key=f"discard_memory_{action_index}"):
+                    st.session_state["pending_actions"] = [
+                        pending
+                        for pending in st.session_state["pending_actions"]
+                        if pending is not action
+                    ]
+                    st.rerun()
+            continue
+        if action["tool_name"] == "save_coaching_insight":
+            draft = action["draft"]
+            with st.expander("Review Coaching Insight", expanded=True):
+                st.write(draft["content"])
+                st.caption(f"Category: {draft['category']}")
+                approved = st.checkbox(
+                    "I approve saving this coaching insight",
+                    key=f"approve_coaching_insight_{action_index}",
+                )
+                if st.button(
+                    "Save Coaching Insight",
+                    key=f"save_coaching_insight_{action_index}",
+                    disabled=not approved,
+                ):
+                    saved = persist_coaching_insight(
+                        **action["arguments"],
+                        source="user_saved",
+                    )
+                    st.session_state["pending_actions"] = [
+                        pending
+                        for pending in st.session_state["pending_actions"]
+                        if pending is not action
+                    ]
+                    message = (
+                        f"Saved coaching insight ({saved['category']}): "
+                        f"{saved['content']}"
+                    )
+                    st.session_state["chat_messages"].append(
+                        {
+                            "role": "assistant",
+                            "content": message,
+                            "tools_used": ["save_coaching_insight"],
+                        }
+                    )
+                    try:
+                        st.session_state["conversation_id"] = save_conversation(
+                            st.session_state.get("conversation_id", 0),
+                            st.session_state["chat_messages"],
+                        )
+                        st.query_params["conversation_id"] = str(
+                            st.session_state["conversation_id"]
+                        )
+                    except Exception:
+                        st.warning(
+                            "The insight was saved, but this chat update could not be persisted."
+                        )
+                    st.rerun()
+                if st.button(
+                    "Discard Insight",
+                    key=f"discard_coaching_insight_{action_index}",
+                ):
                     st.session_state["pending_actions"] = [
                         pending
                         for pending in st.session_state["pending_actions"]

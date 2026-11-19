@@ -6,7 +6,8 @@ from sqlalchemy import URL, create_engine
 from sqlalchemy.orm import Session
 
 import core.tools as tools
-from core.db import Deal, Followup, PayComponent, create_db
+from core.db import CoachingInsight, Deal, Followup, PayComponent, create_db
+from core.inventory import import_inventory_csv
 
 
 def seed_database(engine):
@@ -140,6 +141,53 @@ def test_recent_deals_are_newest_first_and_bounded(tmp_path, monkeypatch):
             "model": "Trax",
             "front_gross": 800.0,
             "total_gross": 1200.0,
+        }
+    ]
+    engine.dispose()
+
+
+def test_coaching_tools_return_trends_and_only_propose_insights(tmp_path, monkeypatch):
+    engine = create_engine(URL.create("sqlite", database=str(tmp_path / "coaching-tools.db")))
+    create_db(engine)
+    monkeypatch.setattr(tools, "get_engine", lambda: engine)
+
+    result = tools.get_coaching_insights(days=7)
+    proposal = tools.TOOL_FUNCTIONS["save_coaching_insight"](
+        category="mindset",
+        content="Reflect on one small win.",
+    )
+
+    assert result["trends"]["metrics"]["contacts"]["direction"] == "insufficient_data"
+    assert "Recent versus previous period trends" in result["coaching_prompt"]
+    assert result["saved_insights"] == []
+    assert proposal["status"] == "confirmation_required"
+    with Session(engine) as session:
+        assert session.query(CoachingInsight).count() == 0
+    engine.dispose()
+
+
+def test_search_inventory_tool_returns_bounded_vehicle_fields(tmp_path, monkeypatch):
+    engine = create_engine(URL.create("sqlite", database=str(tmp_path / "inventory.db")))
+    create_db(engine)
+    inventory_path = tmp_path / "vehicles.csv"
+    inventory_path.write_text(
+        "stock_number,year,make,model,trim,condition,price,days_on_lot\n"
+        "C-101,2025,Chevrolet,Equinox,LT,new,30000,8\n",
+        encoding="utf-8",
+    )
+    import_inventory_csv(str(inventory_path), engine=engine)
+    monkeypatch.setattr(tools, "get_engine", lambda: engine)
+
+    result = tools.search_inventory(model="Equinox", max_price=32000, condition="new")
+
+    assert result == [
+        {
+            "stock_number": "C-101",
+            "year": 2025,
+            "model": "Equinox",
+            "trim": "LT",
+            "price": 30000.0,
+            "days_on_lot": 8,
         }
     ]
     engine.dispose()

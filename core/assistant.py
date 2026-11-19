@@ -23,6 +23,14 @@ SYSTEM_PROMPT = (
     "until the user explicitly confirms it. When a user asks you to remember a fact, "
     "call remember_fact, then ask whether they approve saving it; never claim it was "
     "saved until they confirm in the UI. Only use approved results from search_memories. "
+    "When the user asks for a review or says 'coach me,' use the get_coaching_insights "
+    "tool first, then ask one focused question. Do not give generic advice. "
+    "A save_coaching_insight result marked confirmation_required is only a proposal; "
+    "never say it was saved until the user explicitly approves it in the UI. "
+    "When the user asks about available vehicles, use search_inventory. Do not guess "
+    "inventory. If the inventory table is empty, say so and suggest importing a CSV. "
+    "If a filtered search returns no vehicles, check without filters before saying "
+    "the local inventory is empty. "
     "Use search_knowledge for dealership or vehicle facts, and cite the source document "
     "returned by that tool. Never infer vehicle specifications when no source is found."
 )
@@ -164,6 +172,15 @@ def run_govinda_agent(
                         }
                     )
             elif tool_name == "remember_fact" and isinstance(tool_result, dict):
+                if tool_result.get("status") == "confirmation_required":
+                    pending_actions.append(
+                        {
+                            "tool_name": tool_name,
+                            "arguments": arguments,
+                            "draft": tool_result,
+                        }
+                    )
+            elif tool_name == "save_coaching_insight" and isinstance(tool_result, dict):
                 if tool_result.get("status") == "confirmation_required":
                     pending_actions.append(
                         {

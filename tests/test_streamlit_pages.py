@@ -3,8 +3,33 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
+import core.assistant as assistant
+
 
 ROOT = Path(__file__).resolve().parents[1]
+PAGES_DIRECTORY = ROOT / "ui_streamlit" / "pages"
+
+
+def test_every_streamlit_page_renders_without_exceptions():
+    page_paths = sorted(PAGES_DIRECTORY.glob("*.py"))
+    expected_pages = {
+        "1_Deal_Entry.py",
+        "2_Sales_Log.py",
+        "3_Ask_Govinda.py",
+        "4_Upload_Deals.py",
+        "5_Memory.py",
+        "6_Knowledge.py",
+        "7_Reconciliation.py",
+        "8_Goals.py",
+        "9_Coaching.py",
+        "10_Inventory.py",
+        "11_System_Health.py",
+    }
+
+    assert expected_pages.issubset({path.name for path in page_paths})
+    for page_path in page_paths:
+        app = AppTest.from_file(str(page_path), default_timeout=30).run()
+        assert not app.exception, f"{page_path.name} raised: {app.exception}"
 
 
 def test_sales_log_page_renders_without_exceptions():
@@ -64,6 +89,114 @@ def test_knowledge_page_renders_without_exceptions():
     )
 
 
+def test_reconciliation_page_renders_results_without_exceptions():
+    app = AppTest.from_file(
+        str(ROOT / "ui_streamlit" / "pages" / "7_Reconciliation.py"),
+        default_timeout=30,
+    ).run()
+    app.button[0].click().run()
+
+    assert not app.exception
+    assert {metric.label for metric in app.metric}.issuperset(
+        {"Calculated", "Actual", "Variance (actual - calculated)"}
+    )
+    assert any(button.label == "Save Reconciliation" for button in app.button)
+
+
+def test_goals_page_renders_without_exceptions():
+    app = AppTest.from_file(
+        str(ROOT / "ui_streamlit" / "pages" / "8_Goals.py"),
+        default_timeout=30,
+    ).run()
+
+    assert not app.exception
+    assert any(button.label == "Create Goal" for button in app.button)
+    assert any(item.label == "Goal horizon" for item in app.selectbox)
+
+
+def test_coaching_page_renders_checkin_and_trend_table():
+    app = AppTest.from_file(
+        str(ROOT / "ui_streamlit" / "pages" / "9_Coaching.py"),
+        default_timeout=30,
+    ).run()
+
+    assert not app.exception
+    assert any(button.label == "Save Today's Check-In" for button in app.button)
+    assert any(button.label == "Talk to GOVINDA about my week" for button in app.button)
+    assert {field.label for field in app.number_input}.issuperset(
+        {"Contacts", "Appointments set", "Demos", "Write-ups", "Deals closed"}
+    )
+
+
+def test_inventory_page_renders_without_exceptions():
+    app = AppTest.from_file(
+        str(ROOT / "ui_streamlit" / "pages" / "10_Inventory.py"),
+        default_timeout=30,
+    ).run()
+
+    assert not app.exception
+    assert any(
+        item.label == "Upload a DMS or website-admin CSV export"
+        for item in app.get("file_uploader")
+    )
+    assert any(button.label == "Try Web Fetch" for button in app.button)
+    assert any(metric.label == "Stale inventory (last seen over 7 days ago)" for metric in app.metric)
+
+
+def test_ask_govinda_page_renders_coaching_insight_approval():
+    app = AppTest.from_file(
+        str(ROOT / "ui_streamlit" / "pages" / "3_Ask_Govinda.py"),
+        default_timeout=30,
+    )
+    app.session_state["pending_actions"] = [
+        {
+            "tool_name": "save_coaching_insight",
+            "arguments": {
+                "category": "skill",
+                "content": "Ask for the next step after a demo.",
+            },
+            "draft": {
+                "status": "confirmation_required",
+                "category": "skill",
+                "content": "Ask for the next step after a demo.",
+            },
+        }
+    ]
+    app.run()
+
+    assert not app.exception
+    assert any(
+        item.label == "I approve saving this coaching insight"
+        for item in app.checkbox
+    )
+    assert any(button.label == "Save Coaching Insight" for button in app.button)
+
+
+def test_coaching_request_is_prefilled_until_user_sends(monkeypatch):
+    sent_prompts = []
+    monkeypatch.setattr(
+        assistant,
+        "run_govinda_agent",
+        lambda prompt, history: sent_prompts.append(prompt)
+        or {"response": "Let's review your week.", "tools_used": [], "pending_actions": []},
+    )
+    app = AppTest.from_file(
+        str(ROOT / "ui_streamlit" / "pages" / "3_Ask_Govinda.py"),
+        default_timeout=30,
+    )
+    app.session_state["pending_coaching_prompt"] = "Coach me on my week."
+    app.run()
+
+    assert not app.exception
+    assert sent_prompts == []
+    assert app.text_area[0].value == "Coach me on my week."
+
+    app.button[0].click().run()
+
+    assert not app.exception
+    assert sent_prompts == ["Coach me on my week."]
+
+
 def test_ask_govinda_page_renders_memory_confirmation_without_exceptions():
     app = AppTest.from_file(
         str(ROOT / "ui_streamlit" / "pages" / "3_Ask_Govinda.py"),
@@ -119,4 +252,4 @@ def test_dashboard_app_renders_without_exceptions():
     assert {metric.label for metric in app.metric}.issuperset(
         {"MTD units", "MTD total gross", "MTD pay"}
     )
-    assert len(app.get("progress")) == 1
+    assert len(app.get("progress")) >= 1

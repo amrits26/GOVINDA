@@ -8,8 +8,13 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
 from core.config import load_config
+from core.coaching import (
+    get_coaching_insights as build_coaching_insights,
+    propose_coaching_insight,
+)
 from core.db import Deal, Followup, PayComponent, create_db, get_engine
 from core.gross import calculate_gross, calculate_monthly_gross
+from core.inventory import search_inventory as query_inventory
 from core.memory import remember_fact, search_memories
 from core.pay import (
     calculate_deal_pay,
@@ -34,6 +39,39 @@ TOOL_SCHEMAS = [
                     "source": {"type": "string", "enum": ["user_defined", "inferred"]},
                 },
                 "required": ["content", "category"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_coaching_insights",
+            "description": "Review recent daily scorecard trends and user-approved coaching insights.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "days": {"type": "integer", "minimum": 1, "maximum": 90}
+                },
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "save_coaching_insight",
+            "description": "Propose a coaching insight for user approval. This does not save until the user approves it in the UI.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "category": {
+                        "type": "string",
+                        "enum": ["skill", "activity", "mindset"],
+                    },
+                    "content": {"type": "string"},
+                },
+                "required": ["category", "content"],
                 "additionalProperties": False,
             },
         },
@@ -99,6 +137,22 @@ TOOL_SCHEMAS = [
             "parameters": {
                 "type": "object",
                 "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 50}},
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_inventory",
+            "description": "Search locally imported Imperial Chevrolet inventory. Returns matching vehicles only; never invent vehicle availability.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "model": {"type": "string"},
+                    "max_price": {"type": "number", "minimum": 0},
+                    "condition": {"type": "string", "enum": ["new", "used"]},
+                },
                 "additionalProperties": False,
             },
         },
@@ -289,6 +343,38 @@ def get_recent_deals(limit: int = 5) -> list:
         return [{"error": "Recent deals could not be loaded from the local database."}]
 
 
+def get_coaching_insights(days: int = 7) -> dict:
+    """Return recent check-in trends and approved coaching insights."""
+    return build_coaching_insights(days=days, engine=_engine())
+
+
+def search_inventory(
+    model: Optional[str] = None,
+    max_price: Optional[float] = None,
+    condition: Optional[str] = None,
+) -> list[dict]:
+    """Return up to ten matching locally imported vehicles."""
+    vehicles = query_inventory(
+        model=model,
+        max_price=max_price,
+        condition=condition,
+        engine=_engine(),
+    )
+    return [
+        {
+            "stock_number": vehicle["stock_number"],
+            "year": vehicle["year"],
+            "model": vehicle["model"],
+            "trim": vehicle["trim"],
+            "price": (
+                float(vehicle["price"]) if vehicle["price"] is not None else None
+            ),
+            "days_on_lot": vehicle["days_on_lot"],
+        }
+        for vehicle in vehicles[:10]
+    ]
+
+
 def log_new_deal(
     stock_number: str,
     year: int,
@@ -420,10 +506,13 @@ def log_new_deal(
 
 TOOL_FUNCTIONS = {
     "remember_fact": remember_fact,
+    "get_coaching_insights": get_coaching_insights,
+    "save_coaching_insight": propose_coaching_insight,
     "search_memories": search_memories,
     "search_knowledge": search_knowledge,
     "calculate_monthly_stats": calculate_monthly_stats,
     "get_active_followups": get_active_followups,
     "get_recent_deals": get_recent_deals,
+    "search_inventory": search_inventory,
     "log_new_deal": log_new_deal,
 }

@@ -9,6 +9,7 @@ from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
+    Enum,
     ForeignKey,
     Integer,
     JSON,
@@ -62,6 +63,114 @@ class Deal(TimestampMixin, Base):
     total_gross: Mapped[Optional[Decimal]] = mapped_column(Numeric(12, 2))
     deal_type: Mapped[Optional[str]] = mapped_column(String(100))
     notes: Mapped[Optional[str]] = mapped_column(Text)
+
+
+class CommissionReconciliation(Base):
+    __tablename__ = "commission_reconciliations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    week_start: Mapped[date] = mapped_column(Date, nullable=False)
+    week_end: Mapped[date] = mapped_column(Date, nullable=False)
+    calculated_pay: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    actual_pay_from_office: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    variance: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+    reconciled_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.current_timestamp()
+    )
+
+
+class Goal(Base):
+    __tablename__ = "goals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    horizon: Mapped[str] = mapped_column(
+        Enum("daily", "weekly", "monthly", "yearly", name="goal_horizon"),
+        nullable=False,
+    )
+    target_units: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    target_gross: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    target_pay: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date] = mapped_column(Date, nullable=False)
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.current_timestamp()
+    )
+
+
+class GoalProgressSnapshot(Base):
+    __tablename__ = "goal_progress_snapshots"
+    __table_args__ = (UniqueConstraint("goal_id", "snapshot_date"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    goal_id: Mapped[int] = mapped_column(ForeignKey("goals.id"), nullable=False)
+    snapshot_date: Mapped[date] = mapped_column(Date, nullable=False)
+    actual_units: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    actual_gross: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    actual_pay: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+
+
+class DailyCheckin(Base):
+    __tablename__ = "daily_checkins"
+    __table_args__ = (UniqueConstraint("checkin_date"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    checkin_date: Mapped[date] = mapped_column(Date, nullable=False)
+    contacts: Mapped[int] = mapped_column(Integer, nullable=False)
+    appointments_set: Mapped[int] = mapped_column(Integer, nullable=False)
+    demos: Mapped[int] = mapped_column(Integer, nullable=False)
+    write_ups: Mapped[int] = mapped_column(Integer, nullable=False)
+    deals_closed: Mapped[int] = mapped_column(Integer, nullable=False)
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+    coach_feedback: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.current_timestamp()
+    )
+
+
+class CoachingInsight(Base):
+    __tablename__ = "coaching_insights"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    insight_date: Mapped[date] = mapped_column(
+        Date, nullable=False, server_default=func.current_date()
+    )
+    category: Mapped[str] = mapped_column(
+        Enum("skill", "activity", "mindset", name="coaching_insight_category"),
+        nullable=False,
+    )
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(
+        Enum("daily_review", "weekly_review", "user_saved", name="coaching_insight_source"),
+        nullable=False,
+    )
+    approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class Inventory(Base):
+    __tablename__ = "inventory"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    stock_number: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    vin: Mapped[Optional[str]] = mapped_column(Text)
+    year: Mapped[Optional[int]] = mapped_column(Integer)
+    make: Mapped[Optional[str]] = mapped_column(Text)
+    model: Mapped[Optional[str]] = mapped_column(Text)
+    trim: Mapped[Optional[str]] = mapped_column(Text)
+    condition: Mapped[Optional[str]] = mapped_column(
+        Enum("new", "used", name="inventory_condition")
+    )
+    price: Mapped[Optional[Decimal]] = mapped_column(Numeric(12, 2))
+    mileage: Mapped[Optional[int]] = mapped_column(Integer)
+    exterior_color: Mapped[Optional[str]] = mapped_column(Text)
+    days_on_lot: Mapped[Optional[int]] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(
+        Enum("csv", "web", name="inventory_source"), nullable=False
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.current_timestamp()
+    )
 
 
 class PayComponent(TimestampMixin, Base):

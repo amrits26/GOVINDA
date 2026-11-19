@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from core.config import load_config
 from core.db import Deal, PayComponent, create_db, get_engine
 from core.gross import calculate_monthly_gross
+from core.goals import calculate_goal_progress, get_active_goal
 from core.pay import calculate_monthly_pay
 
 
@@ -126,6 +127,38 @@ metric_columns[1].metric(
     format_money(mtd_gross_result["monthly_gross"]),
 )
 metric_columns[2].metric("MTD pay", format_money(mtd_pay_result["pay_total"]))
+
+monthly_goal = get_active_goal("monthly", engine=engine)
+if monthly_goal is not None:
+    monthly_progress = calculate_goal_progress(
+        monthly_goal["id"], today, engine=engine
+    )
+    primary_metric = next(
+        (
+            metric
+            for metric in ("units", "gross", "pay")
+            if monthly_progress["target"][metric] > 0
+        ),
+        None,
+    )
+    st.subheader("This Month's Goal")
+    if primary_metric is None:
+        st.progress(0.0)
+        st.caption("No positive target has been set for this goal.")
+    else:
+        target = monthly_progress["target"][primary_metric]
+        actual = monthly_progress["actual"][primary_metric]
+        progress_percent = monthly_progress["pace_percent"][primary_metric]
+        st.progress(min(1.0, max(0.0, float(actual / target))))
+        if primary_metric == "units":
+            progress_text = f"{actual:g} / {target:g} units ({progress_percent:.1f}%)"
+        else:
+            progress_text = (
+                f"{format_money(actual)} / {format_money(target)} "
+                f"({progress_percent:.1f}%)"
+            )
+        status = "On track" if monthly_progress["on_track"] else "Behind pace"
+        st.caption(f"{progress_text} · {status}")
 
 tiers = sorted(
     config["pay_plan"]["volume_bonus_tiers"],

@@ -217,3 +217,54 @@ def test_agent_keeps_memory_proposal_pending_for_ui_approval(monkeypatch):
     assert result["response"] == "Should I save this to memory?"
     assert result["tools_used"] == ["remember_fact"]
     assert result["pending_actions"][0]["draft"]["status"] == "confirmation_required"
+
+
+def test_agent_keeps_coaching_insight_pending_for_ui_approval(monkeypatch):
+    responses = iter(
+        [
+            {
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "call-insight",
+                        "type": "function",
+                        "function": {
+                            "name": "save_coaching_insight",
+                            "arguments": (
+                                '{"category":"skill",'
+                                '"content":"Ask for the next step after a demo."}'
+                            ),
+                        },
+                    }
+                ],
+                "error": None,
+            },
+            {
+                "content": "Would you like me to save this coaching insight?",
+                "tool_calls": [],
+                "error": None,
+            },
+        ]
+    )
+    monkeypatch.setattr(assistant, "call_llm", lambda *args, **kwargs: next(responses))
+
+    result = assistant.run_govinda_agent("Save this coaching insight.", [])
+
+    assert result["tools_used"] == ["save_coaching_insight"]
+    assert result["pending_actions"][0]["draft"]["status"] == "confirmation_required"
+
+
+def test_system_prompt_requires_data_grounded_coaching():
+    assert (
+        "When the user asks for a review or says 'coach me,' use the "
+        "get_coaching_insights tool first, then ask one focused question. "
+        "Do not give generic advice."
+    ) in assistant.SYSTEM_PROMPT
+
+
+def test_system_prompt_requires_inventory_lookup():
+    assert (
+        "When the user asks about available vehicles, use search_inventory. "
+        "Do not guess inventory. If the inventory table is empty, say so and "
+        "suggest importing a CSV."
+    ) in assistant.SYSTEM_PROMPT

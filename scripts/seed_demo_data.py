@@ -7,7 +7,6 @@ from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import literal, select
 from sqlalchemy.orm import Session
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -15,7 +14,6 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from core.config import load_config
 from core.db import (
-    Base,
     DailyCheckin,
     Deal,
     Goal,
@@ -28,11 +26,36 @@ from core.gross import calculate_gross
 from core.pay import calculate_deal_pay
 
 
-def _database_has_data(session: Session) -> bool:
+DEMO_GOAL_NOTES = "FAKE DEMO GOAL - illustrative target only."
+DEMO_CHECKIN_NOTES = "FAKE DEMO CHECK-IN - no customer details."
+DEMO_DEAL_STOCK_NUMBERS = ("DEMO-DEAL-001", "DEMO-DEAL-002")
+DEMO_INVENTORY_STOCK_NUMBERS = (
+    "DEMO-INV-001",
+    "DEMO-INV-002",
+    "DEMO-INV-003",
+)
+
+
+def _demo_data_exists(session: Session) -> bool:
     return any(
-        session.execute(select(literal(1)).select_from(table).limit(1)).first()
-        is not None
-        for table in Base.metadata.sorted_tables
+        (
+            session.query(Goal.id)
+            .filter(Goal.notes == DEMO_GOAL_NOTES)
+            .first()
+            is not None,
+            session.query(DailyCheckin.id)
+            .filter(DailyCheckin.notes == DEMO_CHECKIN_NOTES)
+            .first()
+            is not None,
+            session.query(Deal.id)
+            .filter(Deal.stock_number.in_(DEMO_DEAL_STOCK_NUMBERS))
+            .first()
+            is not None,
+            session.query(Inventory.id)
+            .filter(Inventory.stock_number.in_(DEMO_INVENTORY_STOCK_NUMBERS))
+            .first()
+            is not None,
+        )
     )
 
 
@@ -87,7 +110,7 @@ def seed_database(database_path: Path) -> dict | None:
     try:
         create_db(engine)
         with Session(engine) as session, session.begin():
-            if _database_has_data(session):
+            if _demo_data_exists(session):
                 return None
 
             pay_plan = load_config()["pay_plan"]
@@ -106,7 +129,7 @@ def seed_database(database_path: Path) -> dict | None:
                     target_pay=Decimal("5000"),
                     start_date=month_start,
                     end_date=month_end,
-                    notes="FAKE DEMO GOAL - illustrative target only.",
+                    notes=DEMO_GOAL_NOTES,
                 )
             )
             session.add_all(
@@ -118,7 +141,7 @@ def seed_database(database_path: Path) -> dict | None:
                         demos=2,
                         write_ups=1,
                         deals_closed=1,
-                        notes="FAKE DEMO CHECK-IN - no customer details.",
+                        notes=DEMO_CHECKIN_NOTES,
                     ),
                     DailyCheckin(
                         checkin_date=yesterday,
@@ -127,7 +150,7 @@ def seed_database(database_path: Path) -> dict | None:
                         demos=1,
                         write_ups=1,
                         deals_closed=0,
-                        notes="FAKE DEMO CHECK-IN - no customer details.",
+                        notes=DEMO_CHECKIN_NOTES,
                     ),
                 ]
             )

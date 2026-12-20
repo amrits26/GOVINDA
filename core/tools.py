@@ -22,6 +22,7 @@ from core.finance_math import (
 from core.gross import calculate_gross, calculate_monthly_gross
 from core.inventory import search_inventory as query_inventory
 from core.memory import remember_fact, search_memories
+from core.nhtsa import decode_vin, get_vehicle_recalls
 from core.pay import (
     calculate_deal_pay,
     calculate_monthly_pay,
@@ -108,6 +109,38 @@ TOOL_SCHEMAS = [
                     "gasoline_cost_per_gallon",
                     "electricity_cost_per_kwh",
                 ],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "decode_vin",
+            "description": "Decode a vehicle identification number using NHTSA's public vPIC data; results are cached locally.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "vin": {"type": "string", "description": "17-character VIN; letters I, O, and Q are not valid VIN characters."},
+                },
+                "required": ["vin"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_vehicle_recalls",
+            "description": "Look up NHTSA recalls by VIN or by make, model, and model year; recall results are cached locally.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "vin": {"type": "string", "description": "Optional 17-character VIN to decode for a recall search."},
+                    "make": {"type": "string", "description": "Vehicle make; required with model and model_year when VIN is omitted."},
+                    "model": {"type": "string", "description": "Vehicle model; required with make and model_year when VIN is omitted."},
+                    "model_year": {"type": "integer", "minimum": 1886, "maximum": 2100, "description": "Vehicle model year; required with make and model when VIN is omitted."},
+                },
                 "additionalProperties": False,
             },
         },
@@ -595,6 +628,8 @@ TOOL_FUNCTIONS = {
     "calculate_lease_payment": calculate_lease_payment,
     "calculate_trade_equity": calculate_trade_equity,
     "calculate_break_even": calculate_break_even,
+    "decode_vin": decode_vin,
+    "get_vehicle_recalls": get_vehicle_recalls,
     "remember_fact": remember_fact,
     "get_coaching_insights": get_coaching_insights,
     "save_coaching_insight": propose_coaching_insight,

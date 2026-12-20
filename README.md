@@ -4,7 +4,7 @@ A local, single-user Streamlit assistant for dealership sales workflows, with de
 
 Jarvis but for me.
 
-GOVINDA is a local, single-user Streamlit assistant for dealership sales work. It combines voice input, a conversational chat agent, local document retrieval, approval-gated memory, and deterministic gross/pay calculations. The UI presents drafts and requests confirmation before saving deals or memories.
+GOVINDA is a local, single-user Streamlit assistant for dealership sales work. It combines voice input, a conversational chat agent, local document retrieval, approval-gated memory, and deterministic gross/pay and customer finance calculations. The UI presents drafts and requests confirmation before saving deals or memories.
 
 ## Quickstart (PowerShell)
 
@@ -48,7 +48,8 @@ GOVINDA is a local, single-user Streamlit assistant for dealership sales work. I
 - **Chat Agent:** `core/assistant.py` calls Gemini through its OpenAI-compatible API and runs a bounded tool-calling loop. Only the allowlisted tools in `core/tools.py` can be called; the model does not calculate compensation.
 - **RAG:** `core/rag.py` ingests local PDF, TXT, and Markdown documents from `knowledge_base/`, stores chunks and deterministic feature-hash embeddings in SQLite, and returns matching excerpts with source citations.
 - **Memory:** `core/memory.py` stores approved memories in local SQLite. The chat can propose a memory, but it is saved only after explicit user approval in the UI.
-- **Deterministic Math:** `core/gross.py` and `core/pay.py` calculate gross, commission, and monthly compensation using decimal arithmetic and return audit trails. `core/` owns these rules; the UI and agent do not calculate them independently.
+- **Deterministic Math:** `core/gross.py` and `core/pay.py` calculate gross, commission, and monthly compensation. `core/finance_math.py` calculates loan and lease payments, trade equity, and vehicle-cost break-even. These deterministic functions use decimal arithmetic and return audit trails; the UI and agent do not calculate them independently.
+- **Vehicle Data:** `core/nhtsa.py` provides allowlisted VIN decoding and vehicle recall lookup tools. NHTSA responses are cached locally in SQLite.
 - **Streamlit UI and storage:** `ui_streamlit/` contains the dashboard and pages for deal entry, chat, sales history, document uploads, memory, and knowledge. SQLAlchemy persists application data in `data/govinda.db`.
 
 The Gemini API key belongs in a local `.env` file as `GEMINI_API_KEY=...`. The active assistant model and pay-plan settings are in `data/config.yaml`. Do not commit credentials or personal customer information.

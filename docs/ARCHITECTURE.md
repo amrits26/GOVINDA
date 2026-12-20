@@ -16,7 +16,10 @@ GOVINDA/
     assistant.py          # Gemini provider and bounded tool-calling agent
     gross.py              # Gross estimates and audit trails
     pay.py                # Deal compensation and monthly volume tiers
-    tools.py              # Allowlisted deterministic database tools
+    finance_math.py       # Customer loan, lease, trade-equity, and break-even math
+    nhtsa.py              # NHTSA VIN decoding, recalls, and local response cache
+    tools.py              # Allowlisted deterministic agent tools
+    inventory.py          # Inventory CSV import, normalization, and lookup
     sales_log.py          # Filtered deal reporting and compensation summary
     document_parser.py    # Local PDF/image text extraction and field parsing
     deal_storage.py       # Reviewed upload calculations and database writes
@@ -50,7 +53,7 @@ The exact module split can follow the existing codebase conventions once impleme
 
 ## Responsibilities
 
-- **`core/`** validates explicit configuration and inputs, calculates payment and compensation, and returns an audit record containing inputs, formula, and result. Every displayed dollar amount must come from a deterministic function here, with a pytest test.
+- **`core/`** validates explicit configuration and inputs, calculates payment, compensation, and customer-finance estimates, and returns an audit record containing inputs, formula, and result. Every displayed dollar amount must come from a deterministic function here, with a pytest test.
 - **`ui_streamlit/`** is the primary UI now. It collects inputs, shows the live pencil and formula, surfaces missing configuration, and presents review/confirm steps before consequential persistence or actions.
 - **`backend/`** is a later FastAPI interface that calls the same `core/` functions. It must not fork calculation rules.
 - **`frontend/`** is a later premium UI (React, TypeScript, Vite, Tauri). It will consume the same backend/core contracts and will not calculate compensation itself.
@@ -64,6 +67,8 @@ The exact module split can follow the existing codebase conventions once impleme
 - **Sales goals** creates daily, weekly, monthly, or yearly unit/gross/pay targets, displays actual progress against linear pace, and charts saved progress snapshots for active goals.
 - **Daily coaching** records a private activity check-in (contacts, appointments, demos, write-ups, deals closed, and notes), summarizes 14-day trends, and links to Ask GOVINDA with a coaching prompt. Notes must not contain customer-identifying information.
 - **Inventory** imports and updates vehicles from a user-provided CSV, displays import errors and counts, and supports searching imported inventory by make, model, condition, and maximum price. A public recommendation feed is best-effort and is not saved locally; imported vehicles older than seven days are counted as stale.
+- **Customer finance** calculations in `core/finance_math.py` provide deterministic loan and lease payment estimates, trade equity, and vehicle-cost break-even. The allowlisted tools are `calculate_loan_payment`, `calculate_lease_payment`, `calculate_trade_equity`, and `calculate_break_even`.
+- **NHTSA vehicle data** is exposed through the allowlisted `decode_vin` and `get_vehicle_recalls` tools in `core/tools.py`. `core/nhtsa.py` caches responses in the local SQLite table `govinda_nhtsa_cache` with a 24-hour time-to-live.
 - **System health** checks the local SQLite database using read-only access, reports table and selected data counts, checks whether the Gemini API key loads, and imports the core modules to surface failures.
 - **The Gemini OpenAI-compatible chat API** is accessed through `core/assistant.py`, with the model configured in `data/config.yaml` and the API key in `.env`. The bounded agent loop can call only the allowlisted deterministic tools in `core/tools.py`; Python executes them and the LLM summarizes their results. `log_new_deal` stages a draft and only inserts after explicit user confirmation. The LLM does not calculate compensation or invent vehicle facts, customer data, or memories. Calculation results and their audit trails come from `core/`.
 

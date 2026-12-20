@@ -1,8 +1,46 @@
 # GOVINDA
 
+A local, single-user Streamlit assistant for dealership sales workflows, with deterministic calculations and Gemini chat.
+
 Jarvis but for me.
 
 GOVINDA is a local, single-user Streamlit assistant for dealership sales work. It combines voice input, a conversational chat agent, local document retrieval, approval-gated memory, and deterministic gross/pay calculations. The UI presents drafts and requests confirmation before saving deals or memories.
+
+## Quickstart (PowerShell)
+
+1. Clone the repository:
+
+   ```powershell
+   git clone https://github.com/amrits26/GOVINDA.git
+   Set-Location GOVINDA
+   ```
+
+2. Create and activate a virtual environment:
+
+   ```powershell
+   py -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   ```
+
+3. Install the project dependencies:
+
+   ```powershell
+   python -m pip install -r requirements.txt
+   ```
+
+4. Create `.env` in the repository root and add your key:
+
+   ```text
+   GEMINI_API_KEY=your-key-here
+   ```
+
+   Replace the placeholder with your own key. Do not commit `.env`.
+
+5. Run GOVINDA from the repository root:
+
+   ```powershell
+   python -m streamlit run ui_streamlit/app.py
+   ```
 
 ## Architecture
 
@@ -49,3 +87,15 @@ Add your Gemini API key to `.env`, then launch the app as described below. If yo
 ```powershell
 python -m pytest
 ```
+
+## Troubleshooting
+
+- **`GEMINI_API_KEY` is missing:** Confirm `.env` is in the repository root and contains `GEMINI_API_KEY=...`. Restart the app after editing the file.
+- **The database was not created:** GOVINDA creates `data/govinda.db` when the app initializes its schema. Run Streamlit from the repository root and ensure the `data/` directory is writable. The System Health page reports database status.
+- **Streamlit port 8501 is already in use:** Stop the other Streamlit process, or use another port:
+
+  ```powershell
+  python -m streamlit run ui_streamlit/app.py --server.port 8502
+  ```
+
+- **Speech recognition permission or microphone failure:** Allow microphone access in Windows Privacy & security settings and in the browser's site permissions, then reload the app. Speech transcription also requires an internet connection; use typed chat if microphone access is unavailable.

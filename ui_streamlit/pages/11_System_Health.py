@@ -130,14 +130,17 @@ else:
     data = database_health["data_counts"]
     st.subheader("Data")
     data_columns = st.columns(4)
-    data_columns[0].metric("Total deals", data["deals"])
-    data_columns[1].metric("Active goals", data["active_goals"])
-    data_columns[2].metric("Total memories", data["memories"])
-    data_columns[3].metric("Imported inventory vehicles", data["inventory_vehicles"])
+    data_columns[0].metric("Total deals", f"{data['deals']:,}")
+    data_columns[1].metric("Active goals", f"{data['active_goals']:,}")
+    data_columns[2].metric("Total memories", f"{data['memories']:,}")
+    data_columns[3].metric(
+        "Imported inventory vehicles",
+        f"{data['inventory_vehicles']:,}",
+    )
 
     st.subheader("Database table counts")
     table_rows = [
-        {"Table": table_name, "Rows": row_count}
+        {"Table": table_name, "Rows": f"{row_count:,}"}
         for table_name, row_count in database_health["table_counts"].items()
     ]
     st.dataframe(pd.DataFrame(table_rows), hide_index=True, width="stretch")

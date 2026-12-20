@@ -40,7 +40,9 @@ if uploaded_file is not None and st.button("Upload and Ingest", type="primary"):
     except (OSError, ValueError, SQLAlchemyError):
         st.error("Document could not be ingested. Check that it is a readable PDF, TXT, or MD file.")
     else:
-        st.success(f"Ingested {document['filename']} ({document['chunk_count']} chunks).")
+        st.success(
+            f"Ingested {document['filename']} ({document['chunk_count']:,} chunks)."
+        )
         st.rerun()
 
 if st.button("Ingest Documents in knowledge_base"):
@@ -49,7 +51,7 @@ if st.button("Ingest Documents in knowledge_base"):
     except (OSError, ValueError, SQLAlchemyError):
         st.error("One or more knowledge documents could not be ingested.")
     else:
-        st.success(f"Indexed {len(ingested)} documents.")
+        st.success(f"Indexed {len(ingested):,} documents.")
         st.rerun()
 
 documents = list_knowledge_documents(engine=engine)
@@ -58,7 +60,7 @@ if documents:
     for document in documents:
         columns = st.columns([5, 1, 2])
         columns[0].write(document["filename"])
-        columns[1].write(f"{document['chunk_count']} chunks")
+        columns[1].write(f"{document['chunk_count']:,} chunks")
         confirm_key = f"confirm_delete_document_{document['id']}"
         confirmed = columns[2].checkbox("Confirm delete", key=confirm_key)
         if columns[2].button(

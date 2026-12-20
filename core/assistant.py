@@ -1,6 +1,7 @@
 """Gemini-backed conversational provider using the OpenAI-compatible API."""
 
 import json
+import logging
 import os
 from typing import Any, Dict, Iterable, Optional
 
@@ -10,6 +11,8 @@ from openai import APIConnectionError, APIError, OpenAI, RateLimitError
 from core.config import load_config
 from core.tools import TOOL_FUNCTIONS, TOOL_SCHEMAS
 
+
+logger = logging.getLogger(__name__)
 
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 SYSTEM_PROMPT = (
@@ -36,6 +39,10 @@ SYSTEM_PROMPT = (
 )
 
 
+class AssistantRequestError(RuntimeError):
+    """Raised when a follow-up assistant request cannot be completed."""
+
+
 def _load_api_key() -> Optional[str]:
     project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     load_dotenv(os.path.join(project_root, ".env"), override=False)
@@ -47,6 +54,8 @@ def call_llm(
     tools: Optional[list] = None,
     *,
     stream: bool = False,
+    timeout: Optional[float] = None,
+    raise_exceptions: bool = False,
 ) -> Dict[str, Any]:
     """Call Gemini and return content, a stream, or a safe user-facing error."""
     api_key = _load_api_key()
@@ -68,7 +77,14 @@ def call_llm(
 
     request_messages = [{"role": "system", "content": SYSTEM_PROMPT}, *list(messages)]
     try:
-        client = OpenAI(api_key=api_key, base_url=GEMINI_BASE_URL)
+        client_options = {}
+        if timeout is not None:
+            client_options = {"timeout": timeout, "max_retries": 0}
+        client = OpenAI(
+            api_key=api_key,
+            base_url=GEMINI_BASE_URL,
+            **client_options,
+        )
         request_options: Dict[str, Any] = {
             "model": model,
             "messages": request_messages,
@@ -94,10 +110,19 @@ def call_llm(
             "error": None,
         }
     except RateLimitError:
+        logger.exception("Gemini request rate-limited")
+        if raise_exceptions:
+            raise
         error = "Gemini rate limit reached. Wait a moment and retry."
     except (APIConnectionError, APIError):
+        logger.exception("Gemini request failed")
+        if raise_exceptions:
+            raise
         error = "Gemini request failed. Check your connection or provider status and retry."
     except Exception:
+        logger.exception("Unexpected error during Gemini request")
+        if raise_exceptions:
+            raise
         error = "GOVINDA could not complete the request. Check configuration and retry."
 
     return {"content": None, "stream": None, "tool_calls": [], "error": error}
@@ -118,6 +143,7 @@ def run_govinda_agent(
         if result["error"]:
             return {
                 "response": result["error"],
+                "error": result["error"],
                 "history": messages,
                 "tools_used": tools_used,
                 "pending_actions": pending_actions,
@@ -220,5 +246,5 @@ def summarize_tool_result(tool_result: str, chat_history: Iterable[Dict[str, Any
     )
     result = call_llm(messages)
     if result["error"]:
-        return f"{tool_result}\n\n{result['error']}"
+        raise AssistantRequestError(result["error"])
     return result.get("content") or tool_result

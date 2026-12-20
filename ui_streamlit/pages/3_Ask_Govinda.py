@@ -5,7 +5,11 @@ from typing import Any, Dict, Iterable, List
 import streamlit as st
 from sqlalchemy.orm import Session
 
-from core.assistant import run_govinda_agent, summarize_tool_result
+from core.assistant import (
+    AssistantRequestError,
+    run_govinda_agent,
+    summarize_tool_result,
+)
 from core.coaching import save_coaching_insight as persist_coaching_insight
 from core.db import Conversation, create_db, get_engine
 from core.memory import save_memory
@@ -222,7 +226,10 @@ if prompt:
         st.markdown(prompt)
 
     with st.chat_message("assistant"):
-        st.markdown(agent_result["response"])
+        if agent_result.get("error"):
+            st.error(agent_result["error"])
+        else:
+            st.markdown(agent_result["response"])
         if agent_result["tools_used"]:
             with st.expander("🛠️ Tool Used: " + ", ".join(agent_result["tools_used"])):
                 st.write("GOVINDA queried or prepared data using the listed database tool.")
@@ -396,13 +403,23 @@ if st.session_state.get("pending_actions"):
                     **action["arguments"], confirmed=True
                 )
                 with st.spinner("GOVINDA is summarizing the saved deal..."):
-                    summary = summarize_tool_result(
-                        tool_result,
-                        [
-                            {"role": message["role"], "content": message["content"]}
-                            for message in st.session_state["chat_messages"]
-                        ],
-                    )
+                    try:
+                        summary = summarize_tool_result(
+                            tool_result,
+                            [
+                                {"role": message["role"], "content": message["content"]}
+                                for message in st.session_state["chat_messages"]
+                            ],
+                        )
+                    except AssistantRequestError:
+                        st.error(
+                            "Deal saved, but GOVINDA could not summarize it. "
+                            "Retry by asking about the saved deal."
+                        )
+                        summary = (
+                            "Deal saved. The assistant summary failed; "
+                            "you can retry by asking about the saved deal."
+                        )
                 saved_message = {
                     "role": "assistant",
                     "content": summary,

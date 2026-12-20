@@ -41,7 +41,7 @@ def horizon_dates(horizon: str, today: date) -> tuple[date, date]:
 
 def format_metric(metric: str, value: Decimal) -> str:
     if metric == "units":
-        return f"{value:g}"
+        return f"{value:,g}"
     return f"${value:,.2f}"
 
 
@@ -119,7 +119,7 @@ for index, goal_horizon in enumerate(GOAL_HORIZONS):
                 f"{goal['start_date'].year} – {goal['end_date']:%b} "
                 f"{goal['end_date'].day}, {goal['end_date'].year}"
             )
-            st.caption(f"{progress['days_remaining']} days remaining")
+            st.caption(f"{progress['days_remaining']:,} days remaining")
             for metric, label in (
                 ("units", "Units"),
                 ("gross", "Gross"),

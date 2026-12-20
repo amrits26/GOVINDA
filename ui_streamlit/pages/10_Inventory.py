@@ -53,9 +53,9 @@ if uploaded_file is not None:
                 csv_path.write_bytes(file_bytes)
                 result = import_inventory_csv(str(csv_path), engine=engine)
             summary_columns = st.columns(3)
-            summary_columns[0].metric("Imported", result["imported"])
-            summary_columns[1].metric("Updated", result["updated"])
-            summary_columns[2].metric("Skipped", result["skipped"])
+            summary_columns[0].metric("Imported", f"{result['imported']:,}")
+            summary_columns[1].metric("Updated", f"{result['updated']:,}")
+            summary_columns[2].metric("Skipped", f"{result['skipped']:,}")
             if result["errors"]:
                 st.warning("Some rows could not be imported.")
                 for error in result["errors"]:
@@ -65,20 +65,30 @@ if uploaded_file is not None:
 
 st.subheader("Try public recommendations")
 if st.button("Try Web Fetch"):
-    recommendations = fetch_recommendations()
-    if recommendations is None:
-        st.info("Public recommendations are not available right now.")
-    elif not recommendations:
-        st.info("No vehicles were returned by the public recommendation feed.")
-    else:
-        st.dataframe(
-            pd.DataFrame(recommendations),
-            hide_index=True,
-            width="stretch",
+    try:
+        recommendations = fetch_recommendations()
+    except Exception:
+        st.error(
+            "Public recommendations could not be loaded. "
+            "Check your connection and retry."
         )
+    else:
+        if not recommendations:
+            st.info("No vehicles were returned by the public recommendation feed.")
+        else:
+            st.dataframe(
+                pd.DataFrame(recommendations),
+                hide_index=True,
+                width="stretch",
+                column_config={
+                    "price": st.column_config.NumberColumn(format="$%.2f"),
+                },
+            )
 
 st.subheader("Imported inventory")
 all_vehicles = search_inventory(engine=engine)
+if not all_vehicles:
+    st.info("No imported inventory yet. Upload a CSV to populate this list.")
 stale_cutoff = datetime.now(timezone.utc) - timedelta(days=7)
 stale_count = 0
 for vehicle in all_vehicles:
@@ -88,7 +98,7 @@ for vehicle in all_vehicles:
             last_seen_at = last_seen_at.replace(tzinfo=timezone.utc)
         if last_seen_at < stale_cutoff:
             stale_count += 1
-st.metric("Stale inventory (last seen over 7 days ago)", stale_count)
+st.metric("Stale inventory (last seen over 7 days ago)", f"{stale_count:,}")
 
 filters = st.columns(4)
 makes = sorted({vehicle["make"] for vehicle in all_vehicles if vehicle["make"]})
@@ -127,4 +137,16 @@ table_rows = [
     }
     for vehicle in vehicles
 ]
-st.dataframe(pd.DataFrame(table_rows), hide_index=True, width="stretch")
+if table_rows:
+    st.dataframe(
+        pd.DataFrame(table_rows),
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "Price": st.column_config.NumberColumn(format="$%.2f"),
+            "Mileage": st.column_config.NumberColumn(format="localized"),
+            "Days on Lot": st.column_config.NumberColumn(format="localized"),
+        },
+    )
+elif all_vehicles:
+    st.info("No vehicles match the selected filters.")

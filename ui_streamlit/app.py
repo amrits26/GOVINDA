@@ -121,7 +121,7 @@ mtd_pay_result = calculate_monthly_pay(
 
 st.subheader("Month-to-date performance")
 metric_columns = st.columns(3)
-metric_columns[0].metric("MTD units", f"{mtd_pay_result['units_total']:g}")
+metric_columns[0].metric("MTD units", f"{mtd_pay_result['units_total']:,g}")
 metric_columns[1].metric(
     "MTD total gross",
     format_money(mtd_gross_result["monthly_gross"]),
@@ -151,7 +151,9 @@ if monthly_goal is not None:
         progress_percent = monthly_progress["pace_percent"][primary_metric]
         st.progress(min(1.0, max(0.0, float(actual / target))))
         if primary_metric == "units":
-            progress_text = f"{actual:g} / {target:g} units ({progress_percent:.1f}%)"
+            progress_text = (
+                f"{actual:,g} / {target:,g} units ({progress_percent:.1f}%)"
+            )
         else:
             progress_text = (
                 f"{format_money(actual)} / {format_money(target)} "
@@ -174,16 +176,16 @@ if next_tiers:
     progress = min(1.0, float(current_units / target_units))
     st.progress(progress)
     st.caption(
-        f"{current_units:g} of {target_units:g} units toward the next "
-        f"${float(next_tiers[0]['bonus']):,.0f} tier."
+        f"{current_units:,g} of {target_units:,g} units toward the next "
+        f"${float(next_tiers[0]['bonus']):,.2f} tier."
     )
 elif tiers:
     top_tier = tiers[-1]
     st.progress(1.0)
     st.caption(
-        f"Top tier reached at {float(top_tier['units']):g} units "
-        f"(${float(top_tier['bonus']):,.0f} volume bonus); "
-        f"current total: {current_units:g} units."
+        f"Top tier reached at {float(top_tier['units']):,g} units "
+        f"(${float(top_tier['bonus']):,.2f} volume bonus); "
+        f"current total: {current_units:,g} units."
     )
 else:
     st.progress(0.0)

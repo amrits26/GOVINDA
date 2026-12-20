@@ -1,9 +1,13 @@
 """Local speech synthesis and Google-backed speech recognition helpers."""
 
+import logging
 import os
 import tempfile
 import warnings
 from io import BytesIO
+
+
+logger = logging.getLogger(__name__)
 
 
 def transcribe_audio(audio_bytes: bytes) -> str:
@@ -30,10 +34,17 @@ def transcribe_audio(audio_bytes: bytes) -> str:
             recording = recognizer.record(audio_file)
         transcription = recognizer.recognize_google(recording).strip()
     except sr.UnknownValueError as error:
+        logger.exception("Google speech recognition could not understand audio")
         raise ValueError("GOVINDA could not understand that recording. Please try again.") from error
     except sr.RequestError as error:
+        logger.exception("Google speech-recognition request failed")
         raise RuntimeError(
-            "Google speech recognition is unavailable. Check your internet connection and retry."
+            "Speech recognition failed. Check your internet connection and retry."
+        ) from error
+    except Exception as error:
+        logger.exception("Unexpected error during Google speech recognition")
+        raise RuntimeError(
+            "Speech recognition failed. Check your connection and retry."
         ) from error
     if not transcription:
         raise ValueError("No speech was detected. Please try another recording.")

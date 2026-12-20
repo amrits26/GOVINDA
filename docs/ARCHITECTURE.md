@@ -2,9 +2,9 @@
 
 ## Scope and status
 
-GOVINDA is a local, single-user desk assistant for one Chevrolet salesperson. The first UI is Streamlit. Python `core/` owns deterministic business rules and is shared by the UIs and the later FastAPI backend. The initial local foundation, audited gross/pay calculations, and Streamlit dashboard/deal-entry flow are implemented; FastAPI and the premium frontend remain later targets.
+GOVINDA is a local, single-user desk assistant for one Chevrolet salesperson. The first UI is Streamlit. Python `core/` owns deterministic business rules and is shared by the UIs and the later FastAPI backend. The local foundation, audited gross/pay calculations, and Streamlit sales workflows are implemented; FastAPI and the premium frontend remain later targets.
 
-The first milestone is a live deal pencil. Deal documents can be extracted and parsed locally; the review form requires explicit confirmation before saving. Later components below are architectural targets, not authorization to build them in this milestone.
+The first milestone is a live deal pencil. Deal documents can be extracted and parsed locally; the review form requires explicit confirmation before saving. The Streamlit UI also includes reconciliation, goal tracking, daily coaching, inventory, and system health pages.
 
 ## Target repository structure
 
@@ -32,6 +32,11 @@ GOVINDA/
       4_Upload_Deals.py   # Local PDF/image extraction and reviewed deal entry
       5_Memory.py         # View, edit, and delete approved memories
       6_Knowledge.py      # Upload, ingest, and remove local reference documents
+      7_Reconciliation.py # Compare weekly calculated pay and office stock numbers
+      8_Goals.py          # Create sales goals and track actuals against pace
+      9_Coaching.py       # Private daily check-ins and activity trends
+      10_Inventory.py     # Import, search, and filter vehicle inventory
+      11_System_Health.py # Inspect local database, API configuration, and modules
   backend/               # Later: FastAPI adapter over core/
   frontend/              # Later: React + TypeScript + Vite, packaged with Tauri
   data/                  # Local SQLite database; runtime data, never committed
@@ -55,6 +60,11 @@ The exact module split can follow the existing codebase conventions once impleme
 - **Knowledge retrieval** stores document chunks and deterministic local feature-hash embeddings in SQLite. PDF, TXT, and Markdown files in `knowledge_base/` can be ingested, searched, and removed from the Knowledge Base page. Search results include source filenames for citations. Retrieved excerpts are passed to Gemini when answering a chat query; original files and embeddings remain local.
 - **Voice interaction** uses Streamlit audio capture and Google's free speech-recognition endpoint for transcription; the recording is sent to Google and requires internet access. Response audio is synthesized locally with `pyttsx3` on a background worker so chat rendering stays responsive.
 - **The dashboard** presents month-to-date units, gross, and pay, recent deals, and progress toward the next configured volume tier in a dark command-center layout.
+- **Weekly reconciliation** compares calculated deal pay for a selected date range with office washout pay, reports the variance and deals missing from either stock list, shows deal calculation audit trails, and saves a reconciliation with optional notes.
+- **Sales goals** creates daily, weekly, monthly, or yearly unit/gross/pay targets, displays actual progress against linear pace, and charts saved progress snapshots for active goals.
+- **Daily coaching** records a private activity check-in (contacts, appointments, demos, write-ups, deals closed, and notes), summarizes 14-day trends, and links to Ask GOVINDA with a coaching prompt. Notes must not contain customer-identifying information.
+- **Inventory** imports and updates vehicles from a user-provided CSV, displays import errors and counts, and supports searching imported inventory by make, model, condition, and maximum price. A public recommendation feed is best-effort and is not saved locally; imported vehicles older than seven days are counted as stale.
+- **System health** checks the local SQLite database using read-only access, reports table and selected data counts, checks whether the Gemini API key loads, and imports the core modules to surface failures.
 - **The Gemini OpenAI-compatible chat API** is accessed through `core/assistant.py`, with the model configured in `data/config.yaml` and the API key in `.env`. The bounded agent loop can call only the allowlisted deterministic tools in `core/tools.py`; Python executes them and the LLM summarizes their results. `log_new_deal` stages a draft and only inserts after explicit user confirmation. The LLM does not calculate compensation or invent vehicle facts, customer data, or memories. Calculation results and their audit trails come from `core/`.
 
 ## Data flow

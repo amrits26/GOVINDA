@@ -97,8 +97,8 @@ for metric in CHECKIN_METRICS:
     trend_rows.append(
         {
             "Metric": metric.replace("_", " ").title(),
-            "This week avg": "—" if this_week is None else float(this_week),
-            "Last week avg": "—" if last_week is None else float(last_week),
+            "This week avg": "—" if this_week is None else f"{float(this_week):,.1f}",
+            "Last week avg": "—" if last_week is None else f"{float(last_week):,.1f}",
             "Direction": (
                 result["direction"].replace("_", " ").title()
                 if percentage is None
@@ -109,10 +109,10 @@ for metric in CHECKIN_METRICS:
 st.dataframe(pd.DataFrame(trend_rows), hide_index=True, width="stretch")
 st.caption(
     f"This period: {trends['this_week']['start_date']}–{trends['this_week']['end_date']} "
-    f"({trends['this_week']['checkin_count']} check-ins). "
+    f"({trends['this_week']['checkin_count']:,} check-ins). "
     f"Previous period: {trends['last_week']['start_date']}–"
     f"{trends['last_week']['end_date']} "
-    f"({trends['last_week']['checkin_count']} check-ins)."
+    f"({trends['last_week']['checkin_count']:,} check-ins)."
 )
 
 if st.button("Talk to GOVINDA about my week"):

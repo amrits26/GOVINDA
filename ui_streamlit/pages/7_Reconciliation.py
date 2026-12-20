@@ -74,9 +74,9 @@ if reconciliation:
     metric_columns[1].metric("Actual", f"${actual:,.2f}")
     metric_columns[2].metric("Variance (actual - calculated)", f"${variance:,.2f}")
     if variance > Decimal("50"):
-        st.error(f"Variance exceeds $50: ${variance:,.2f}")
+        st.error(f"Variance exceeds $50.00: ${variance:,.2f}")
 
-    st.subheader(f"Deals in week ({result['deal_count']})")
+    st.subheader(f"Deals in week ({result['deal_count']:,})")
     deal_rows = [
         {
             "Date": deal["date"],
@@ -86,7 +86,17 @@ if reconciliation:
         }
         for deal in result["deals"]
     ]
-    st.dataframe(pd.DataFrame(deal_rows), hide_index=True, width="stretch")
+    if deal_rows:
+        st.dataframe(
+            pd.DataFrame(deal_rows),
+            hide_index=True,
+            width="stretch",
+            column_config={
+                "Individual Pay": st.column_config.NumberColumn(format="$%.2f"),
+            },
+        )
+    else:
+        st.info("No deals found in the selected date range.")
     with st.expander("Deal calculation audit trails"):
         for deal in result["deals"]:
             st.markdown(
@@ -100,22 +110,28 @@ if reconciliation:
     missing_from_office = [
         item for item in reconciliation["missing"] if item["missing_from"] == "office"
     ]
-    st.dataframe(
-        pd.DataFrame(missing_from_office, columns=["stock_number", "deal_id", "deal_date", "model"]),
-        hide_index=True,
-        width="stretch",
-    )
+    if missing_from_office:
+        st.dataframe(
+            pd.DataFrame(missing_from_office, columns=["stock_number", "deal_id", "deal_date", "model"]),
+            hide_index=True,
+            width="stretch",
+        )
+    else:
+        st.info("No deals are missing from the office list.")
     st.subheader("Missing from GOVINDA")
     missing_from_govinda = [
         {"stock_number": item["stock_number"]}
         for item in reconciliation["missing"]
         if item["missing_from"] == "govinda"
     ]
-    st.dataframe(
-        pd.DataFrame(missing_from_govinda, columns=["stock_number"]),
-        hide_index=True,
-        width="stretch",
-    )
+    if missing_from_govinda:
+        st.dataframe(
+            pd.DataFrame(missing_from_govinda, columns=["stock_number"]),
+            hide_index=True,
+            width="stretch",
+        )
+    else:
+        st.info("No office stock numbers are missing from GOVINDA.")
 
     reconciliation_notes = st.text_area("Reconciliation notes", key="reconciliation_notes")
     if st.button("Save Reconciliation"):

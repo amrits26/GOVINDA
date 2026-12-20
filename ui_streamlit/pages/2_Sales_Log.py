@@ -66,14 +66,29 @@ else:
 
 summary = summarize_sales_log(filtered_deals, engine=engine)
 metrics = st.columns(5)
-metrics[0].metric("Total Units", f"{summary['units']:g}")
+metrics[0].metric("Total Units", f"{summary['units']:,g}")
 metrics[1].metric("Total Front Gross", f"${summary['front_gross']:,.2f}")
 metrics[2].metric("Total Back Gross", f"${summary['back_gross']:,.2f}")
 metrics[3].metric("Total Gross", f"${summary['total_gross']:,.2f}")
 metrics[4].metric("Total Pay", f"${summary['total_pay']:,.2f}")
 
 display_deals = filtered_deals.drop(columns=["_deal_id"], errors="ignore")
-st.dataframe(display_deals, hide_index=True, use_container_width=True)
+if display_deals.empty:
+    if start_date <= end_date:
+        st.info("No saved deals match the selected filters.")
+else:
+    st.dataframe(
+        display_deals,
+        hide_index=True,
+        use_container_width=True,
+        column_config={
+            "Units": st.column_config.NumberColumn(format="localized"),
+            "Front Gross": st.column_config.NumberColumn(format="$%.2f"),
+            "Back Gross": st.column_config.NumberColumn(format="$%.2f"),
+            "Total Gross": st.column_config.NumberColumn(format="$%.2f"),
+            "Deal Pay": st.column_config.NumberColumn(format="$%.2f"),
+        },
+    )
 st.download_button(
     "Download as CSV",
     data=display_deals.to_csv(index=False).encode("utf-8"),

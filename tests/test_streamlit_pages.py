@@ -1,9 +1,13 @@
 from concurrent.futures import Future
 from pathlib import Path
+from types import SimpleNamespace
 
+import streamlit
 from streamlit.testing.v1 import AppTest
 
 import core.assistant as assistant
+import core.inventory as inventory
+import core.voice as voice
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -170,6 +174,67 @@ def test_ask_govinda_page_renders_coaching_insight_approval():
         for item in app.checkbox
     )
     assert any(button.label == "Save Coaching Insight" for button in app.button)
+
+
+def test_ask_govinda_displays_gemini_failure_as_error(monkeypatch):
+    monkeypatch.setattr(
+        assistant,
+        "run_govinda_agent",
+        lambda *_args: {
+            "response": "Gemini request failed. Retry.",
+            "error": "Gemini request failed. Retry.",
+            "tools_used": [],
+            "pending_actions": [],
+        },
+    )
+    app = AppTest.from_file(
+        str(PAGES_DIRECTORY / "3_Ask_Govinda.py"),
+        default_timeout=30,
+    ).run()
+    app.chat_input[0].set_value("Hello GOVINDA").run()
+
+    assert not app.exception
+    assert any("Gemini request failed. Retry." in error.value for error in app.error)
+
+
+def test_ask_govinda_displays_speech_recognition_failure_as_error(monkeypatch):
+    class FakeAudioRecording:
+        def getvalue(self):
+            return b"fake wav bytes"
+
+    def failed_transcription(_audio_bytes):
+        raise RuntimeError("Speech recognition failed. Check your connection and retry.")
+
+    monkeypatch.setattr(
+        streamlit,
+        "audio_input",
+        lambda *_args, **_kwargs: FakeAudioRecording(),
+    )
+    monkeypatch.setattr(voice, "transcribe_audio", failed_transcription)
+    app = AppTest.from_file(
+        str(PAGES_DIRECTORY / "3_Ask_Govinda.py"),
+        default_timeout=30,
+    ).run()
+
+    assert not app.exception
+    assert any("Speech recognition failed" in error.value for error in app.error)
+    assert any("retry" in error.value.lower() for error in app.error)
+
+
+def test_inventory_displays_public_fetch_failure_as_error(monkeypatch):
+    def failed_fetch():
+        raise TimeoutError("mock recommendation timeout")
+
+    monkeypatch.setattr(inventory, "fetch_recommendations", failed_fetch)
+    app = AppTest.from_file(
+        str(PAGES_DIRECTORY / "10_Inventory.py"),
+        default_timeout=30,
+    ).run()
+    next(button for button in app.button if button.label == "Try Web Fetch").click().run()
+
+    assert not app.exception
+    assert any("Public recommendations could not be loaded" in error.value for error in app.error)
+    assert any("retry" in error.value.lower() for error in app.error)
 
 
 def test_coaching_request_is_prefilled_until_user_sends(monkeypatch):

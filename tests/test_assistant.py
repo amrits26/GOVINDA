@@ -63,7 +63,7 @@ def test_call_llm_reports_missing_api_key(monkeypatch):
     assert "GEMINI_API_KEY is missing" in result["error"]
 
 
-def test_call_llm_handles_provider_errors_without_leaking_details(monkeypatch):
+def test_call_llm_handles_provider_errors_without_leaking_details(monkeypatch, caplog):
     FakeOpenAI.completions = FakeCompletions(error=RuntimeError("private provider detail"))
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.setattr(assistant, "load_config", lambda: {"assistant": {"model": "gemini-test"}})
@@ -75,6 +75,48 @@ def test_call_llm_handles_provider_errors_without_leaking_details(monkeypatch):
     assert result["stream"] is None
     assert "could not complete" in result["error"]
     assert "private provider detail" not in result["error"]
+    assert "private provider detail" in caplog.text
+    assert "Unexpected error during Gemini request" in caplog.text
+
+
+def test_summarize_tool_result_raises_when_gemini_request_fails(monkeypatch):
+    monkeypatch.setattr(
+        assistant,
+        "call_llm",
+        lambda *_args, **_kwargs: {
+            "content": None,
+            "error": "Gemini request failed. Retry.",
+        },
+    )
+
+    try:
+        assistant.summarize_tool_result("saved deal", [])
+    except assistant.AssistantRequestError as error:
+        assert str(error) == "Gemini request failed. Retry."
+    else:
+        raise AssertionError("Expected an assistant request error")
+
+
+def test_call_llm_can_set_timeout_and_reraise_full_provider_error(monkeypatch):
+    FakeOpenAI.completions = FakeCompletions(error=RuntimeError("provider detail"))
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(assistant, "load_config", lambda: {"assistant": {"model": "gemini-test"}})
+    monkeypatch.setattr(assistant, "OpenAI", FakeOpenAI)
+
+    try:
+        assistant.call_llm(
+            [{"role": "user", "content": "Hi"}],
+            timeout=10,
+            raise_exceptions=True,
+        )
+    except RuntimeError as error:
+        assert str(error) == "provider detail"
+    else:
+        raise AssertionError("Expected the provider error to be re-raised")
+
+    assert FakeOpenAI.init_kwargs["timeout"] == 10
+    assert FakeOpenAI.init_kwargs["max_retries"] == 0
+    assert "tools" not in FakeOpenAI.completions.kwargs
 
 
 def test_call_llm_handles_rate_limits(monkeypatch):

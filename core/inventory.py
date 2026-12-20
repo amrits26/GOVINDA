@@ -2,6 +2,7 @@
 
 import csv
 import json
+import logging
 import re
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -14,6 +15,8 @@ from sqlalchemy.orm import Session
 
 from core.db import Inventory, create_db, get_engine
 
+
+logger = logging.getLogger(__name__)
 
 RECOMMENDATIONS_URL = (
     "https://www.imperialcars.com/api/widget/ws-rec-vehicles/"
@@ -223,8 +226,8 @@ def _extract_vehicle_rows(payload: object) -> Optional[list[dict]]:
     return vehicles if vehicles or not candidates else None
 
 
-def fetch_recommendations() -> Optional[list]:
-    """Fetch only the published recommendation endpoint; failures never escape."""
+def fetch_recommendations() -> list[dict]:
+    """Fetch published recommendations and log then propagate request failures."""
     try:
         request = Request(
             RECOMMENDATIONS_URL,
@@ -232,9 +235,13 @@ def fetch_recommendations() -> Optional[list]:
         )
         with urlopen(request, timeout=5) as response:
             payload = json.loads(response.read().decode("utf-8"))
-        return _extract_vehicle_rows(payload)
+        vehicles = _extract_vehicle_rows(payload)
+        if vehicles is None:
+            raise ValueError("The recommendation response had an unrecognized format.")
+        return vehicles
     except Exception:
-        return None
+        logger.exception("Public inventory recommendation fetch failed")
+        raise
 
 
 def inventory_to_dict(vehicle: Inventory) -> dict:

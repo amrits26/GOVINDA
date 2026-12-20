@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import URL, create_engine
 
 import core.inventory as inventory
@@ -57,7 +58,7 @@ def test_reimport_updates_stock_number_and_refreshes_last_seen(tmp_path):
     engine.dispose()
 
 
-def test_fetch_recommendations_returns_none_when_request_fails(monkeypatch):
+def test_fetch_recommendations_logs_and_reraises_request_failure(monkeypatch, caplog):
     request_options = {}
 
     def failed_urlopen(request, timeout):
@@ -67,11 +68,15 @@ def test_fetch_recommendations_returns_none_when_request_fails(monkeypatch):
 
     monkeypatch.setattr(inventory, "urlopen", failed_urlopen)
 
-    assert inventory.fetch_recommendations() is None
+    with pytest.raises(TimeoutError, match="public endpoint timed out"):
+        inventory.fetch_recommendations()
+
     assert request_options == {
         "url": inventory.RECOMMENDATIONS_URL,
         "timeout": 5,
     }
+    assert "Public inventory recommendation fetch failed" in caplog.text
+    assert "public endpoint timed out" in caplog.text
 
 
 def test_fetch_recommendations_normalizes_recognized_json(monkeypatch):

@@ -13,6 +13,12 @@ from core.coaching import (
     propose_coaching_insight,
 )
 from core.db import Deal, Followup, PayComponent, create_db, get_engine
+from core.finance_math import (
+    calculate_break_even,
+    calculate_lease_payment,
+    calculate_loan_payment,
+    calculate_trade_equity,
+)
 from core.gross import calculate_gross, calculate_monthly_gross
 from core.inventory import search_inventory as query_inventory
 from core.memory import remember_fact, search_memories
@@ -26,6 +32,86 @@ from core.rag import search_knowledge
 
 
 TOOL_SCHEMAS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "calculate_loan_payment",
+            "description": "Calculate a fixed-payment loan from principal, annual APR, and term; returns payment, total interest, and formula audit trail.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "principal": {"type": "number", "minimum": 0, "description": "Amount financed before interest, in currency units."},
+                    "annual_apr": {"type": "number", "minimum": 0, "maximum": 100, "description": "Annual percentage rate, expressed as a percent (for example, 6.5)."},
+                    "term_months": {"type": "integer", "minimum": 1, "description": "Number of monthly payments."},
+                },
+                "required": ["principal", "annual_apr", "term_months"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "calculate_lease_payment",
+            "description": "Calculate estimated lease depreciation, rent charge, monthly payment, and total paid; excludes taxes and other fees.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "msrp": {"type": "number", "minimum": 0, "description": "Vehicle MSRP in currency units."},
+                    "residual_percent": {"type": "number", "minimum": 0, "maximum": 100, "description": "Lease residual as a percent of MSRP."},
+                    "money_factor": {"type": "number", "minimum": 0, "description": "Lease money factor, not an APR."},
+                    "term_months": {"type": "integer", "minimum": 1, "description": "Lease term in months."},
+                    "down_payment": {"type": "number", "minimum": 0, "description": "Capitalized-cost reduction paid up front; defaults to zero."},
+                },
+                "required": ["msrp", "residual_percent", "money_factor", "term_months"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "calculate_trade_equity",
+            "description": "Calculate trade-in equity as market value minus the required lender payoff.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "market_value": {"type": "number", "minimum": 0, "description": "Estimated trade-in market value."},
+                    "amount_owed": {"type": "number", "minimum": 0, "description": "Current lender payoff amount; required for a valid equity calculation."},
+                },
+                "required": ["market_value", "amount_owed"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "calculate_break_even",
+            "description": "Estimate when EV fuel savings recover its purchase-price premium over a gas vehicle; returns no finite mileage when EV operating savings are not positive.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "electric_vehicle_price": {"type": "number", "minimum": 0, "description": "EV purchase price."},
+                    "gas_vehicle_price": {"type": "number", "minimum": 0, "description": "Comparable gas vehicle purchase price."},
+                    "electric_vehicle_mpge": {"type": "number", "exclusiveMinimum": 0, "description": "EV efficiency in miles per gallon equivalent."},
+                    "gas_vehicle_mpg": {"type": "number", "exclusiveMinimum": 0, "description": "Gas vehicle fuel efficiency in miles per gallon."},
+                    "gasoline_cost_per_gallon": {"type": "number", "minimum": 0, "description": "Gasoline price per gallon."},
+                    "electricity_cost_per_kwh": {"type": "number", "minimum": 0, "description": "Electricity price per kilowatt-hour."},
+                    "annual_mileage": {"type": "integer", "minimum": 1, "description": "Expected miles driven per year; defaults to 12000."},
+                },
+                "required": [
+                    "electric_vehicle_price",
+                    "gas_vehicle_price",
+                    "electric_vehicle_mpge",
+                    "gas_vehicle_mpg",
+                    "gasoline_cost_per_gallon",
+                    "electricity_cost_per_kwh",
+                ],
+                "additionalProperties": False,
+            },
+        },
+    },
     {
         "type": "function",
         "function": {
@@ -505,6 +591,10 @@ def log_new_deal(
 
 
 TOOL_FUNCTIONS = {
+    "calculate_loan_payment": calculate_loan_payment,
+    "calculate_lease_payment": calculate_lease_payment,
+    "calculate_trade_equity": calculate_trade_equity,
+    "calculate_break_even": calculate_break_even,
     "remember_fact": remember_fact,
     "get_coaching_insights": get_coaching_insights,
     "save_coaching_insight": propose_coaching_insight,

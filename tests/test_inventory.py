@@ -58,6 +58,59 @@ def test_reimport_updates_stock_number_and_refreshes_last_seen(tmp_path):
     engine.dispose()
 
 
+def test_import_normalizes_alias_headers_and_messy_vehicle_values(tmp_path):
+    engine = create_engine(URL.create("sqlite", database=str(tmp_path / "aliases.db")))
+    create_db(engine)
+    csv_path = tmp_path / "vehicles.csv"
+    csv_path.write_text(
+        "Unit Number,Vehicle Identification Number,Vehicle Year,Manufacturer,"
+        "Vehicle Name,Grade,Asking Price,Odometer Reading\n"
+        '" c-901 "," 1g1zb5st7hf123456 "," 2025 "," Chevrolet ",'
+        '" Equinox   LT "," LT ","$29,995","18,200"\n',
+        encoding="utf-8",
+    )
+
+    result = inventory.import_inventory_csv(str(csv_path), engine=engine)
+    matches = inventory.search_inventory(
+        make="chevrolet",
+        model="equinox",
+        max_price=30000,
+        engine=engine,
+    )
+
+    assert result == {"imported": 1, "updated": 0, "skipped": 0, "errors": []}
+    assert len(matches) == 1
+    assert matches[0]["stock_number"] == "C-901"
+    assert matches[0]["vin"] == "1G1ZB5ST7HF123456"
+    assert matches[0]["year"] == 2025
+    assert matches[0]["model"] == "Equinox LT"
+    assert matches[0]["trim"] == "LT"
+    assert matches[0]["price"] == Decimal("29995.00")
+    assert matches[0]["mileage"] == 18200
+    engine.dispose()
+
+
+def test_import_ignores_invalid_vin_but_keeps_vehicle_row(tmp_path, caplog):
+    engine = create_engine(URL.create("sqlite", database=str(tmp_path / "invalid-vin.db")))
+    create_db(engine)
+    csv_path = tmp_path / "vehicles.csv"
+    csv_path.write_text(
+        "stock_number,vin,year,make,model,price\n"
+        "C-902,1G1TEST00000000I1,2024,Chevrolet,Trax,22000\n",
+        encoding="utf-8",
+    )
+
+    result = inventory.import_inventory_csv(str(csv_path), engine=engine)
+    matches = inventory.search_inventory(engine=engine)
+
+    assert result["imported"] == 1
+    assert result["skipped"] == 0
+    assert result["errors"] == []
+    assert "Ignoring invalid inventory VIN on row 2" in caplog.text
+    assert matches[0]["vin"] is None
+    engine.dispose()
+
+
 def test_fetch_recommendations_logs_and_reraises_request_failure(monkeypatch, caplog):
     request_options = {}
 

@@ -24,19 +24,36 @@ RECOMMENDATIONS_URL = (
 )
 
 FIELD_ALIASES = {
-    "stock_number": ("stocknumber", "stock", "stockno", "stockid", "stocknum"),
+    "stock_number": (
+        "stocknumber",
+        "stock",
+        "stockno",
+        "stockid",
+        "stocknum",
+        "unitnumber",
+        "unitno",
+    ),
     "vin": ("vin", "vehicleidentificationnumber"),
-    "year": ("year", "modelyear"),
+    "year": ("year", "modelyear", "vehicleyear", "modelyr"),
     "make": ("make", "manufacturer", "brand"),
-    "model": ("model", "modelname", "vehiclemodel"),
-    "trim": ("trim", "trimlevel", "series"),
+    "model": ("model", "modelname", "vehiclemodel", "vehiclename"),
+    "trim": ("trim", "trimlevel", "series", "grade"),
     "condition": ("condition", "newused", "vehiclecondition", "inventorytype"),
-    "price": ("price", "askingprice", "internetprice", "saleprice"),
-    "mileage": ("mileage", "odometer", "odometerreading", "miles"),
+    "price": (
+        "price",
+        "askingprice",
+        "internetprice",
+        "saleprice",
+        "stickerprice",
+        "msrp",
+        "listprice",
+    ),
+    "mileage": ("mileage", "odometer", "odometerreading", "miles", "milesdriven"),
     "exterior_color": ("exteriorcolor", "extcolor", "color", "colour"),
     "days_on_lot": ("daysonlot", "daysininventory", "inventorydays"),
 }
 VEHICLE_LIST_KEYS = ("vehicles", "recommendations", "results", "data")
+VIN_PATTERN = re.compile(r"^[A-HJ-NPR-Z0-9]{17}$")
 
 
 def _column_key(value: str) -> str:
@@ -57,7 +74,7 @@ def _header_mapping(headers: list[str]) -> dict[str, str]:
 def _text_value(value: object) -> Optional[str]:
     if value is None:
         return None
-    text = str(value).strip()
+    text = re.sub(r"\s+", " ", str(value)).strip()
     return text or None
 
 
@@ -120,6 +137,9 @@ def _normalize_vehicle(
         raise ValueError("stock number is required")
     if stock_number:
         normalized["stock_number"] = stock_number.upper()
+    vin = normalized.get("vin")
+    if vin:
+        normalized["vin"] = vin.upper() if VIN_PATTERN.fullmatch(vin.upper()) else None
     for field in ("year", "mileage", "days_on_lot"):
         if field in mapping:
             normalized[field] = _integer_value(row.get(mapping[field]), field)
@@ -167,6 +187,12 @@ def import_inventory_csv(file_path: str, *, engine: Optional[Engine] = None) -> 
                 result["skipped"] += 1
                 result["errors"].append(f"Row {line_number}: {error}")
                 continue
+            raw_vin = _text_value(raw_row.get(mapping["vin"])) if "vin" in mapping else None
+            if raw_vin and vehicle.get("vin") is None:
+                logger.warning(
+                    "Ignoring invalid inventory VIN on row %s; expected 17 valid VIN characters",
+                    line_number,
+                )
 
             existing = (
                 session.query(Inventory)

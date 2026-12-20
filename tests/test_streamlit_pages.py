@@ -197,6 +197,27 @@ def test_ask_govinda_displays_gemini_failure_as_error(monkeypatch):
     assert any("Gemini request failed. Retry." in error.value for error in app.error)
 
 
+def test_ask_govinda_displays_tool_failures_as_errors(monkeypatch):
+    monkeypatch.setattr(
+        assistant,
+        "run_govinda_agent",
+        lambda *_args: {
+            "response": "The lookup did not complete.",
+            "tools_used": ["get_vehicle_recalls"],
+            "tool_errors": ["NHTSA is temporarily unavailable. Retry."],
+            "pending_actions": [],
+        },
+    )
+    app = AppTest.from_file(
+        str(PAGES_DIRECTORY / "3_Ask_Govinda.py"),
+        default_timeout=30,
+    ).run()
+    app.chat_input[0].set_value("Check recalls").run()
+
+    assert not app.exception
+    assert any("NHTSA is temporarily unavailable" in error.value for error in app.error)
+
+
 def test_ask_govinda_displays_speech_recognition_failure_as_error(monkeypatch):
     class FakeAudioRecording:
         def getvalue(self):

@@ -136,6 +136,7 @@ def run_govinda_agent(
     messages = [dict(message) for message in chat_history]
     messages.append({"role": "user", "content": user_message})
     tools_used = []
+    tool_errors = []
     pending_actions = []
 
     for _ in range(6):
@@ -146,6 +147,7 @@ def run_govinda_agent(
                 "error": result["error"],
                 "history": messages,
                 "tools_used": tools_used,
+                "tool_errors": tool_errors,
                 "pending_actions": pending_actions,
             }
 
@@ -157,6 +159,7 @@ def run_govinda_agent(
                 "response": response_text,
                 "history": messages,
                 "tools_used": tools_used,
+                "tool_errors": tool_errors,
                 "pending_actions": pending_actions,
             }
 
@@ -180,7 +183,29 @@ def run_govinda_agent(
                     raise ValueError("Requested tool is not available")
                 tool_result = tool_function(**arguments)
             except Exception:
-                tool_result = {"error": "Tool could not complete the request with the supplied arguments."}
+                tool_label = (
+                    tool_name.replace("_", " ").capitalize()
+                    if isinstance(tool_name, str)
+                    else "Requested tool"
+                )
+                error_message = (
+                    f"{tool_label} could not complete the request. "
+                    "Check the supplied values or retry."
+                )
+                logger.error("Agent tool %s failed", tool_label)
+                tool_errors.append(error_message)
+                tool_result = {"error": error_message}
+            else:
+                if (
+                    isinstance(tool_result, dict)
+                    and tool_result.get("status") == "error"
+                ):
+                    tool_error = tool_result.get("error")
+                    tool_errors.append(
+                        tool_error
+                        if isinstance(tool_error, str) and tool_error
+                        else "The requested tool could not complete the request. Retry."
+                    )
 
             if tool_name in TOOL_FUNCTIONS and tool_name not in tools_used:
                 tools_used.append(tool_name)
@@ -231,6 +256,7 @@ def run_govinda_agent(
         "response": response_text,
         "history": messages,
         "tools_used": tools_used,
+        "tool_errors": tool_errors,
         "pending_actions": pending_actions,
     }
 

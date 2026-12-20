@@ -23,6 +23,10 @@ st.caption(
     "Imperial Chevrolet Assistant. Keep customer SSNs, full names, addresses, account numbers, "
     "credit applications, passwords, and API keys out of chat."
 )
+st.caption(
+    "Ask about loan or lease estimates, trade equity, vehicle-cost break-even, VIN decoding, "
+    "recalls, or locally imported inventory."
+)
 
 
 @st.cache_resource
@@ -173,7 +177,7 @@ for message in st.session_state["chat_messages"]:
         st.markdown(message["content"])
         if message["role"] == "assistant" and message.get("tools_used"):
             with st.expander("🛠️ Tool Used: " + ", ".join(message["tools_used"])):
-                st.write("GOVINDA queried or prepared data using the listed database tool.")
+                st.write("GOVINDA used the listed tool to calculate or retrieve information.")
 
 audio_recording = st.audio_input("Record a message")
 st.caption("Record a voice message to transcribe it with Google Speech Recognition.")
@@ -226,13 +230,15 @@ if prompt:
         st.markdown(prompt)
 
     with st.chat_message("assistant"):
+        for tool_error in agent_result.get("tool_errors", []):
+            st.error(tool_error)
         if agent_result.get("error"):
             st.error(agent_result["error"])
         else:
             st.markdown(agent_result["response"])
         if agent_result["tools_used"]:
             with st.expander("🛠️ Tool Used: " + ", ".join(agent_result["tools_used"])):
-                st.write("GOVINDA queried or prepared data using the listed database tool.")
+                st.write("GOVINDA used the listed tool to calculate or retrieve information.")
     queue_voice_output(agent_result["response"])
 
     st.session_state["chat_messages"] = history

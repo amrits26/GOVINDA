@@ -1,4 +1,4 @@
-"""Deterministic database tools available to GOVINDA's agent loop."""
+"""Allowlisted deterministic and data lookup tools for GOVINDA's agent loop."""
 
 import json
 from datetime import date

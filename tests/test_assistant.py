@@ -187,6 +187,82 @@ def test_agent_executes_tool_and_returns_tool_result_in_history(monkeypatch):
     assert "Trax" in tool_message["content"]
 
 
+def test_agent_reports_tool_exceptions_without_exposing_exception_text(monkeypatch):
+    responses = iter(
+        [
+            {
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "call-loan",
+                        "type": "function",
+                        "function": {
+                            "name": "calculate_loan_payment",
+                            "arguments": '{"principal":10000,"annual_apr":-1,"term_months":60}',
+                        },
+                    }
+                ],
+                "error": None,
+            },
+            {
+                "content": "The calculation could not be completed.",
+                "tool_calls": [],
+                "error": None,
+            },
+        ]
+    )
+    monkeypatch.setattr(assistant, "call_llm", lambda *args, **kwargs: next(responses))
+
+    def failed_calculation(**_kwargs):
+        raise ValueError("private calculation details")
+
+    monkeypatch.setitem(TOOL_FUNCTIONS, "calculate_loan_payment", failed_calculation)
+    result = assistant.run_govinda_agent("Calculate a loan payment.", [])
+
+    assert result["tool_errors"] == [
+        "Calculate loan payment could not complete the request. "
+        "Check the supplied values or retry."
+    ]
+    tool_message = next(message for message in result["history"] if message["role"] == "tool")
+    assert "private calculation details" not in tool_message["content"]
+
+
+def test_agent_reports_structured_nhtsa_errors(monkeypatch):
+    responses = iter(
+        [
+            {
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "call-vin",
+                        "type": "function",
+                        "function": {
+                            "name": "decode_vin",
+                            "arguments": '{"vin":"not-a-valid-vin"}',
+                        },
+                    }
+                ],
+                "error": None,
+            },
+            {
+                "content": "The VIN could not be decoded.",
+                "tool_calls": [],
+                "error": None,
+            },
+        ]
+    )
+    monkeypatch.setattr(assistant, "call_llm", lambda *args, **kwargs: next(responses))
+    monkeypatch.setitem(
+        TOOL_FUNCTIONS,
+        "decode_vin",
+        lambda vin: {"status": "error", "error": "VIN must be 17 characters."},
+    )
+
+    result = assistant.run_govinda_agent("Decode this VIN.", [])
+
+    assert result["tool_errors"] == ["VIN must be 17 characters."]
+
+
 def test_agent_keeps_new_deal_as_pending_until_user_confirmation(monkeypatch):
     responses = iter(
         [

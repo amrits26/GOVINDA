@@ -18,6 +18,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATABASE_PATH = PROJECT_ROOT / "data" / "govinda.db"
 CORE_MODULES = (
     "core.assistant",
+    "core.finance_math",
+    "core.nhtsa",
     "core.pay",
     "core.gross",
     "core.tools",

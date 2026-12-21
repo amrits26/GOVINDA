@@ -29,6 +29,20 @@ COLUMNS = (
     "notes",
 )
 
+OVERRIDE_FIELDS = (
+    "deal_id",
+    "sale_date",
+    "stock_no",
+    "vin",
+    "model",
+    "sale_price",
+    "trade_allowance",
+    "front_gross",
+    "backend_gross",
+    "counts_toward_units",
+    "notes",
+)
+
 
 def _clean_label_value(text: str, patterns: tuple[str, ...]) -> str:
     for pattern in patterns:
@@ -139,6 +153,53 @@ def _ocr_page(pdf_page, ocr_engine) -> str:
     return "\n".join(item[1] for item in result if len(item) > 1 and item[1]).strip()
 
 
+def load_manual_overrides(path: Path) -> dict[str, dict[str, str]]:
+    overrides: dict[str, dict[str, str]] = {}
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        reader = csv.DictReader(handle)
+        if not reader.fieldnames or "source_file" not in reader.fieldnames:
+            raise ValueError(f"{path} must include a source_file column")
+        for row in reader:
+            source_file = (row.get("source_file") or "").strip()
+            if not source_file:
+                continue
+            if source_file in overrides:
+                raise ValueError(f"{path} contains duplicate source_file entries")
+            overrides[source_file] = {
+                field: (row.get(field) or "").strip()
+                for field in OVERRIDE_FIELDS
+            }
+    return overrides
+
+
+def apply_manual_overrides(
+    row: dict[str, str], overrides: dict[str, str]
+) -> dict[str, str]:
+    merged = row.copy()
+    for field in OVERRIDE_FIELDS:
+        value = overrides.get(field, "").strip()
+        if value:
+            merged[field] = value
+    return merged
+
+
+def print_completeness(rows: list[dict[str, str]]) -> None:
+    for field in (
+        "vin",
+        "stock_no",
+        "sale_date",
+        "model",
+        "sale_price",
+        "trade_allowance",
+        "front_gross",
+    ):
+        complete = sum(bool(row.get(field, "").strip()) for row in rows)
+        print(f"{field}: OK={complete} BLANK={len(rows) - complete}")
+
+
+# Current unit policy for a later import: eight packet-backed deals count at Imperial;
+# the other-store Ford is a separate non-counting manual row. A confirmed missing ninth
+# Imperial deal is a separate counting manual row. Do not apply these counts automatically.
 def main() -> None:
     try:
         from rapidocr_onnxruntime import RapidOCR
@@ -150,6 +211,7 @@ def main() -> None:
     ocr_engine = RapidOCR()
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     RAW_TEXT_DIR.mkdir(parents=True, exist_ok=True)
+    manual_overrides = load_manual_overrides(OUTPUT_DIR / "manual_overrides.csv")
 
     rows = []
     warnings = []
@@ -166,12 +228,8 @@ def main() -> None:
                 pages.append((page_number, text))
 
         fields = parse_packet_text(pages)
-        for field in ("deal_id", "stock_no", "vin", "sale_date", "model", "sale_price",
-                      "trade_allowance", "front_gross", "backend_gross"):
-            if not fields[field]:
-                warnings.append(f"{pdf_path.name}: missing_{field}")
-
-        row = {
+        row = apply_manual_overrides(
+            {
             "deal_id": fields["deal_id"],
             "source_file": pdf_path.name,
             "store": "imperial_chevrolet",
@@ -186,7 +244,24 @@ def main() -> None:
             "counts_toward_units": "",
             "date_candidates": fields["date_candidates"],
             "notes": "OCR extraction; verify before import",
-        }
+            },
+            manual_overrides.get(pdf_path.name, {}),
+        )
+        for field in (
+            "deal_id",
+            "stock_no",
+            "vin",
+            "sale_date",
+            "model",
+            "sale_price",
+            "trade_allowance",
+            "front_gross",
+            "backend_gross",
+        ):
+            if not row[field]:
+                warnings.append(f"{pdf_path.name}: missing_{field}")
+        if not row["counts_toward_units"]:
+            warnings.append(f"{pdf_path.name}: counts_toward_units_unverified")
         rows.append(row)
 
     with (OUTPUT_DIR / "deals_sanitized.csv").open("w", newline="", encoding="utf-8") as handle:
@@ -198,6 +273,7 @@ def main() -> None:
         "\n".join(warnings),
         encoding="utf-8",
     )
+    print_completeness(rows)
 
 
 if __name__ == "__main__":

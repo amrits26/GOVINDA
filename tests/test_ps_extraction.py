@@ -1,4 +1,9 @@
-from scripts.sanitize_p_and_s import classify_page, parse_packet_text
+from scripts.sanitize_p_and_s import (
+    apply_manual_overrides,
+    classify_page,
+    parse_packet_text,
+    print_completeness,
+)
 
 
 def test_parse_packet_prefers_purchase_sale_page_for_customer_fields():
@@ -45,3 +50,41 @@ def test_gross_fields_only_from_visible_gross_labels():
 def test_unknown_and_supporting_pages_are_classified_conservatively():
     assert classify_page("Customer copy") == "unknown"
     assert classify_page("We-Owe Statement") == "supporting"
+
+
+def test_nonblank_manual_values_override_ocr_but_blank_values_do_not():
+    merged = apply_manual_overrides(
+        {
+            "deal_id": "OCR-ID",
+            "sale_date": "",
+            "counts_toward_units": "",
+            "notes": "OCR extraction",
+        },
+        {
+            "deal_id": "MANUAL-ID",
+            "sale_date": "",
+            "counts_toward_units": "0",
+            "notes": "",
+        },
+    )
+
+    assert merged == {
+        "deal_id": "MANUAL-ID",
+        "sale_date": "",
+        "counts_toward_units": "0",
+        "notes": "OCR extraction",
+    }
+
+
+def test_completeness_report_contains_only_field_counts(capsys):
+    print_completeness(
+        [
+            {"vin": "not-for-output", "model": ""},
+            {"vin": "", "model": "not-for-output"},
+        ]
+    )
+
+    output = capsys.readouterr().out
+    assert "vin: OK=1 BLANK=1" in output
+    assert "model: OK=1 BLANK=1" in output
+    assert "not-for-output" not in output

@@ -233,3 +233,7 @@ knowledge_base/uploads/
 
 data/paychecks/
 data/*.bak*
+
+data/P&S/
+data/deals_current_month/
+data/team_goals/

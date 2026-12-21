@@ -230,3 +230,6 @@ uploads/*
 knowledge_base/uploads/
 *.bak
 *.bak.*
+
+data/paychecks/
+data/*.bak*

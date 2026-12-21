@@ -3,10 +3,12 @@
 import json
 import logging
 import os
-from typing import Any, Dict, Iterable, Optional
+import random
+import time
+from typing import Any, Callable, Dict, Iterable, Optional
 
 from dotenv import load_dotenv
-from openai import APIConnectionError, APIError, OpenAI, RateLimitError
+from openai import APIConnectionError, APIError, APIStatusError, OpenAI, RateLimitError
 
 from core.config import load_config
 from core.tools import TOOL_FUNCTIONS, TOOL_SCHEMAS
@@ -15,6 +17,8 @@ from core.tools import TOOL_FUNCTIONS, TOOL_SCHEMAS
 logger = logging.getLogger(__name__)
 
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+_MAX_API_RETRIES = 4
+_INITIAL_RETRY_DELAY_SECONDS = 1.0
 SYSTEM_PROMPT = (
     "You are GOVINDA, the Imperial Chevrolet Assistant. Supportive, intellectually "
     "honest, curious, analytical. Do not agree just to be agreeable. Challenge weak "
@@ -41,6 +45,19 @@ SYSTEM_PROMPT = (
 
 class AssistantRequestError(RuntimeError):
     """Raised when a follow-up assistant request cannot be completed."""
+
+
+def _call_with_retry(operation: Callable[[], Any]) -> Any:
+    retries = 0
+    while True:
+        try:
+            return operation()
+        except APIStatusError as error:
+            if error.status_code not in (429, 503) or retries >= _MAX_API_RETRIES:
+                raise
+            delay = _INITIAL_RETRY_DELAY_SECONDS * (2**retries)
+            time.sleep(delay + random.uniform(0, delay))
+            retries += 1
 
 
 def _load_api_key() -> Optional[str]:
@@ -77,9 +94,9 @@ def call_llm(
 
     request_messages = [{"role": "system", "content": SYSTEM_PROMPT}, *list(messages)]
     try:
-        client_options = {}
+        client_options: Dict[str, Any] = {"max_retries": 0}
         if timeout is not None:
-            client_options = {"timeout": timeout, "max_retries": 0}
+            client_options["timeout"] = timeout
         client = OpenAI(
             api_key=api_key,
             base_url=GEMINI_BASE_URL,
@@ -92,7 +109,9 @@ def call_llm(
         }
         if tools is not None:
             request_options["tools"] = tools
-        response = client.chat.completions.create(**request_options)
+        response = _call_with_retry(
+            lambda: client.chat.completions.create(**request_options)
+        )
         if stream:
             return {"content": None, "stream": response, "tool_calls": [], "error": None}
         message = response.choices[0].message

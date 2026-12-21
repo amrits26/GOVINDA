@@ -1,9 +1,10 @@
 from types import SimpleNamespace
 
 import core.assistant as assistant
+import pytest
 from core.tools import TOOL_FUNCTIONS
 from httpx import Request, Response
-from openai import RateLimitError
+from openai import APIStatusError, RateLimitError
 
 
 class FakeCompletions:
@@ -11,8 +12,10 @@ class FakeCompletions:
         self.response = response
         self.error = error
         self.kwargs = None
+        self.calls = 0
 
     def create(self, **kwargs):
+        self.calls += 1
         self.kwargs = kwargs
         if self.error is not None:
             raise self.error
@@ -45,6 +48,7 @@ def test_call_llm_returns_content_and_uses_configured_gemini_endpoint(monkeypatc
         "error": None,
     }
     assert FakeOpenAI.init_kwargs["base_url"] == assistant.GEMINI_BASE_URL
+    assert FakeOpenAI.init_kwargs["max_retries"] == 0
     assert FakeOpenAI.completions.kwargs["model"] == "gemini-test"
     assert FakeOpenAI.completions.kwargs["messages"][0] == {
         "role": "system",
@@ -127,11 +131,69 @@ def test_call_llm_handles_rate_limits(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.setattr(assistant, "load_config", lambda: {"assistant": {"model": "gemini-test"}})
     monkeypatch.setattr(assistant, "OpenAI", FakeOpenAI)
+    monkeypatch.setattr(assistant.time, "sleep", lambda _delay: None)
 
     result = assistant.call_llm([{"role": "user", "content": "Hi"}])
 
     assert result["content"] is None
     assert result["error"] == "Gemini rate limit reached. Wait a moment and retry."
+    assert FakeOpenAI.completions.calls == 5
+
+
+def test_call_llm_does_not_retry_other_status_errors(monkeypatch):
+    response = Response(500, request=Request("POST", "https://example.test"))
+    FakeOpenAI.completions = FakeCompletions(
+        error=APIStatusError("provider error", response=response, body=None)
+    )
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(assistant, "load_config", lambda: {"assistant": {"model": "gemini-test"}})
+    monkeypatch.setattr(assistant, "OpenAI", FakeOpenAI)
+
+    result = assistant.call_llm([{"role": "user", "content": "Hi"}])
+
+    assert result["error"] == (
+        "Gemini request failed. Check your connection or provider status and retry."
+    )
+    assert FakeOpenAI.completions.calls == 1
+
+
+@pytest.mark.parametrize("status_code", [429, 503])
+def test_call_llm_retries_transient_status_errors(monkeypatch, status_code):
+    response = Response(status_code, request=Request("POST", "https://example.test"))
+    if status_code == 429:
+        error = RateLimitError("temporary error", response=response, body=None)
+    else:
+        error = APIStatusError("temporary error", response=response, body=None)
+
+    success = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content="Recovered."))]
+    )
+
+    class FlakyCompletions:
+        def __init__(self):
+            self.calls = 0
+
+        def create(self, **_kwargs):
+            self.calls += 1
+            if self.calls < 3:
+                raise error
+            return success
+
+    completions = FlakyCompletions()
+    FakeOpenAI.completions = completions
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(assistant, "load_config", lambda: {"assistant": {"model": "gemini-test"}})
+    monkeypatch.setattr(assistant, "OpenAI", FakeOpenAI)
+    delays = []
+    monkeypatch.setattr(assistant.time, "sleep", delays.append)
+    monkeypatch.setattr(assistant.random, "uniform", lambda _low, high: high)
+
+    result = assistant.call_llm([{"role": "user", "content": "Hi"}])
+
+    assert result["content"] == "Recovered."
+    assert result["error"] is None
+    assert completions.calls == 3
+    assert delays == [2.0, 4.0]
 
 
 def test_call_llm_returns_stream_and_forwards_tools(monkeypatch):

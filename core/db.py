@@ -111,6 +111,25 @@ class GoalProgressSnapshot(Base):
     actual_pay: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
 
 
+class TeamGoalSnapshot(Base):
+    __tablename__ = "team_goal_snapshots"
+    __table_args__ = (
+        UniqueConstraint(
+            "snapshot_month", "rep_alias", name="uq_team_goal_snapshot_month_alias"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    snapshot_month: Mapped[str] = mapped_column(String(7), nullable=False)
+    rep_alias: Mapped[str] = mapped_column(String(32), nullable=False)
+    units: Mapped[int] = mapped_column(Integer, nullable=False)
+    rank_position: Mapped[int] = mapped_column(Integer, nullable=False)
+    top_quartile: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.current_timestamp()
+    )
+
+
 class DailyCheckin(Base):
     __tablename__ = "daily_checkins"
     __table_args__ = (UniqueConstraint("checkin_date"),)

@@ -81,7 +81,7 @@ def load_unit_goals(csv_path: Optional[Path] = None) -> tuple[UnitGoal, ...]:
 def calculate_team_unit_benchmark(
     entries: Sequence[UnitGoal],
 ) -> TeamUnitBenchmark:
-    """Calculate competition ranks and a nearest-rank 75th-percentile threshold."""
+    """Calculate competition ranks and a nearest-rank top tier including cutoff ties."""
     if not entries:
         raise ValueError("at least one team-goal row is required")
 

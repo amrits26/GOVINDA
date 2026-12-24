@@ -1,7 +1,8 @@
 # December 2026 Team Units Benchmark
 
 This benchmark uses units only from the locally sanitized goals sheet. No names
-or gross values are included. Gross metrics are unavailable in the source image.
+or gross values are included. Front gross, backend gross, total gross, and
+gross-per-unit metrics are unavailable and are not calculated.
 
 Ranks use descending competition ranking: ties share a rank and the next rank
 skips the tied positions. The top-quartile cutoff is the nearest-rank 75th

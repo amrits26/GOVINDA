@@ -59,6 +59,27 @@ def test_benchmark_ties_share_rank_and_sort_stably():
     assert benchmark.my_gap_to_top_tier == 0
 
 
+def test_top_quartile_includes_all_aliases_tied_at_cutoff():
+    benchmark = calculate_team_unit_benchmark(
+        [
+            UnitGoal("YOU", 8),
+            UnitGoal("Rep-01", 7),
+            UnitGoal("Rep-02", 7),
+            UnitGoal("Rep-03", 7),
+            UnitGoal("Rep-04", 4),
+        ]
+    )
+
+    assert benchmark.top_quartile_threshold == 7
+    assert [entry.rep_alias for entry in benchmark.entries if entry.top_quartile] == [
+        "YOU",
+        "Rep-01",
+        "Rep-02",
+        "Rep-03",
+    ]
+    assert benchmark.my_gap_to_top_tier == 0
+
+
 def test_snapshot_is_alias_only_additive_and_idempotent(tmp_path):
     csv_path = tmp_path / "goals.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as handle:

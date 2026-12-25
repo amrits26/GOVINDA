@@ -1,5 +1,6 @@
 """Deterministic work schedule and override helpers."""
 
+import calendar
 from datetime import date, timedelta
 from typing import Optional
 
@@ -10,6 +11,11 @@ from core.db import ScheduleOverride, WorkSchedule, create_db, get_engine
 
 
 SUNDAY_ANCHOR = date(2026, 12, 27)
+
+
+def month_calendar_weeks(year: int, month: int) -> list[list[date]]:
+    """Return Monday-first weeks, preserving the seven weekday columns."""
+    return calendar.Calendar(firstweekday=0).monthdatescalendar(year, month)
 
 
 def seed_schedule(engine: Optional[Engine] = None) -> None:

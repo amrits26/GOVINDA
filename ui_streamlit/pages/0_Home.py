@@ -13,7 +13,12 @@ from core.db import (
 from core.notes import add_note, archive_note, list_notes, update_note
 from core.pending import add_pending_deal, archive_pending_deal, list_pending_deals, update_pending_deal
 from core.sales_log import load_sales_log
-from core.schedule import add_schedule_override, get_schedule_for_date, seed_schedule
+from core.schedule import (
+    add_schedule_override,
+    get_schedule_for_date,
+    month_calendar_weeks,
+    seed_schedule,
+)
 
 
 st.set_page_config(page_title="Home | GOVINDA", layout="wide")
@@ -44,6 +49,7 @@ st.markdown(
     .govinda-day { min-height:82px; padding:.45rem; border:1px solid rgba(148,163,184,.16); border-radius:10px; background:rgba(15,23,42,.64); }
     .govinda-day-work { border-color:rgba(52,211,153,.38); }
     .govinda-day-off { border-color:rgba(248,113,113,.24); }
+    .govinda-day-empty { min-height:82px; border:0; background:transparent; }
     .govinda-today { outline:2px solid #22d3ee; }
     #MainMenu, footer { visibility:hidden; }
     </style>
@@ -280,11 +286,12 @@ nav[1].markdown(f"### {calendar_month:%B %Y}")
 
 weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 st.markdown('<div class="govinda-calendar">' + "".join(f"<div><b>{day}</b></div>" for day in weekdays) + "</div>", unsafe_allow_html=True)
-month_calendar = calendar.Calendar(firstweekday=0).monthdatescalendar(calendar_month.year, calendar_month.month)
+month_calendar = month_calendar_weeks(calendar_month.year, calendar_month.month)
 html = ['<div class="govinda-calendar">']
 for week in month_calendar:
     for day in week:
         if day.month != calendar_month.month:
+            html.append('<div class="govinda-day-empty"></div>')
             continue
         status = get_schedule_for_date(day, engine=engine)
         working = status["status"] == "working"

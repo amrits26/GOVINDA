@@ -14,6 +14,7 @@ from core.pending import (
 from core.schedule import (
     add_schedule_override,
     get_schedule_for_date,
+    month_calendar_weeks,
     seed_schedule,
 )
 
@@ -93,3 +94,33 @@ def test_schedule_seed_friday_sundays_and_override(tmp_path):
     override = get_schedule_for_date(date(2027, 1, 10), engine=engine)
     assert override["status"] == "working"
     assert override["reason"] == "test override"
+
+
+def test_december_calendar_keeps_dates_under_correct_weekday_headers(tmp_path):
+    engine = get_engine(str(tmp_path / "calendar.db"))
+    create_db(engine)
+    seed_schedule(engine)
+
+    weeks = month_calendar_weeks(2026, 12)
+    for week in weeks:
+        assert len(week) == 7
+        for column, day in enumerate(week):
+            if day.month == 12:
+                assert day.weekday() == column
+
+    first_week = weeks[0]
+    assert first_week[0].month == 11
+    assert first_week[1] == date(2026, 12, 1)
+    assert date(2026, 12, 1).weekday() == 1
+    assert date(2026, 12, 4).weekday() == 4
+    assert date(2026, 12, 5).weekday() == 5
+    assert date(2026, 12, 18).weekday() == 4
+    assert date(2026, 12, 19).weekday() == 5
+
+    assert get_schedule_for_date(date(2026, 12, 4), engine=engine)["status"] == "off"
+    assert get_schedule_for_date(date(2026, 12, 11), engine=engine)["status"] == "off"
+    assert get_schedule_for_date(date(2026, 12, 17), engine=engine)["start_time"] == "13:00"
+    assert get_schedule_for_date(date(2026, 12, 19), engine=engine)["start_time"] == "09:00"
+    assert get_schedule_for_date(date(2026, 12, 20), engine=engine)["status"] == "off"
+    assert get_schedule_for_date(date(2026, 12, 25), engine=engine)["source"] == "override"
+    assert get_schedule_for_date(date(2026, 12, 27), engine=engine)["start_time"] == "12:00"

@@ -103,3 +103,46 @@ def test_goal_progress_counts_half_deals(tmp_path):
     assert progress["actual"]["units"] == Decimal("0.5")
     assert progress["pace_percent"]["units"] == Decimal("50.0")
     engine.dispose()
+
+
+def test_goal_progress_marks_incomplete_gross_unverified_without_snapshot(tmp_path):
+    engine = create_engine(URL.create("sqlite", database=str(tmp_path / "incomplete.db")))
+    create_db(engine)
+    goal_id = create_goal(
+        "daily",
+        target_units=1,
+        target_gross=500,
+        target_pay=100,
+        start_date=date(2026, 3, 5),
+        end_date=date(2026, 3, 5),
+        engine=engine,
+    )
+    with Session(engine) as session, session.begin():
+        deal = Deal(
+            deal_date=date(2026, 3, 5),
+            stock_number="INCOMPLETE",
+            front_gross=Decimal("500"),
+        )
+        session.add(deal)
+        session.flush()
+        session.add(
+            PayComponent(
+                deal_id=deal.id,
+                component_name="units",
+                amount=Decimal("1"),
+                pay_period="2026-03",
+            )
+        )
+
+    progress = calculate_goal_progress(goal_id, date(2026, 3, 5), engine=engine)
+
+    assert progress["actual"]["units"] == Decimal("1.0")
+    assert progress["actual"]["gross"] is None
+    assert progress["actual"]["pay"] is None
+    assert progress["on_track"] is None
+    with Session(engine) as session:
+        assert (
+            session.query(GoalProgressSnapshot).filter_by(goal_id=goal_id).count()
+            == 0
+        )
+    engine.dispose()

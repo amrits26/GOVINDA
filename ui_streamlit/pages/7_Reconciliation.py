@@ -70,10 +70,21 @@ if reconciliation:
     actual = result["actual"]
     variance = result["variance"]
     metric_columns = st.columns(3)
-    metric_columns[0].metric("Calculated", f"${calculated:,.2f}")
+    metric_columns[0].metric(
+        "Calculated",
+        "UNVERIFIED" if calculated is None else f"${calculated:,.2f}",
+    )
     metric_columns[1].metric("Actual", f"${actual:,.2f}")
-    metric_columns[2].metric("Variance (actual - calculated)", f"${variance:,.2f}")
-    if variance > Decimal("50"):
+    metric_columns[2].metric(
+        "Variance (actual - calculated)",
+        "UNVERIFIED" if variance is None else f"${variance:,.2f}",
+    )
+    if result["unverified_count"]:
+        st.warning(
+            f"{result['unverified_count']:,} deal(s) have missing gross inputs; "
+            "calculated pay and variance are unverified."
+        )
+    if variance is not None and variance > Decimal("50"):
         st.error(f"Variance exceeds $50.00: ${variance:,.2f}")
 
     st.subheader(f"Deals in week ({result['deal_count']:,})")
@@ -99,9 +110,15 @@ if reconciliation:
         st.info("No deals found in the selected date range.")
     with st.expander("Deal calculation audit trails"):
         for deal in result["deals"]:
+            calculated_pay = deal["calculated_pay"]
+            pay_label = (
+                "UNVERIFIED"
+                if calculated_pay is None
+                else f"${calculated_pay:,.2f}"
+            )
             st.markdown(
                 f"**{deal['stock_number'] or 'No stock number'} — "
-                f"${deal['calculated_pay']:,.2f}**"
+                f"{pay_label}**"
             )
             for line in deal["audit_trail"]:
                 st.write(f"- {line}")
@@ -134,7 +151,10 @@ if reconciliation:
         st.info("No office stock numbers are missing from GOVINDA.")
 
     reconciliation_notes = st.text_area("Reconciliation notes", key="reconciliation_notes")
-    if st.button("Save Reconciliation"):
+    if st.button(
+        "Save Reconciliation",
+        disabled=calculated is None or variance is None,
+    ):
         with Session(engine) as session, session.begin():
             session.add(
                 CommissionReconciliation(

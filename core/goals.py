@@ -121,8 +121,16 @@ def calculate_goal_progress(
     summary = summarize_sales_log(deals, engine=engine)
     actual = {
         "units": Decimal(str(summary["units"])),
-        "gross": Decimal(str(summary["total_gross"])),
-        "pay": Decimal(str(summary["total_pay"])),
+        "gross": (
+            Decimal(str(summary["total_gross"]))
+            if summary["total_gross"] is not None
+            else None
+        ),
+        "pay": (
+            Decimal(str(summary["total_pay"]))
+            if summary["total_pay"] is not None
+            else None
+        ),
     }
 
     period_days = (goal_data["end_date"] - goal_data["start_date"]).days + 1
@@ -146,44 +154,62 @@ def calculate_goal_progress(
         target = goal_data["target"][metric]
         current = actual[metric]
         pace_percent[metric] = (
-            current / target * Decimal("100") if target else None
+            current / target * Decimal("100")
+            if target and current is not None
+            else None
         )
-        remaining = max(Decimal("0"), target - current)
+        remaining = (
+            max(Decimal("0"), target - current)
+            if current is not None
+            else None
+        )
         required_daily_pace[metric] = (
             remaining / days_remaining
-            if days_remaining
-            else (Decimal("0") if remaining == 0 else None)
+            if remaining is not None and days_remaining
+            else (
+                Decimal("0")
+                if remaining == 0
+                else None
+            )
         )
         on_track_by_metric[metric] = (
-            current >= target * elapsed_fraction if target else True
+            current >= target * elapsed_fraction
+            if target and current is not None
+            else (None if target else True)
         )
 
     active_metrics = [
         metric for metric in PROGRESS_METRICS if goal_data["target"][metric] > 0
     ]
-    on_track = bool(active_metrics) and all(
-        on_track_by_metric[metric] for metric in active_metrics
+    on_track = (
+        None
+        if any(actual[metric] is None for metric in active_metrics)
+        else (
+            bool(active_metrics)
+            and all(on_track_by_metric[metric] for metric in active_metrics)
+        )
     )
 
-    with Session(engine) as session, session.begin():
-        snapshot = (
-            session.query(GoalProgressSnapshot)
-            .filter_by(goal_id=goal_id, snapshot_date=as_of_date)
-            .one_or_none()
-        )
-        if snapshot is None:
-            snapshot = GoalProgressSnapshot(
-                goal_id=goal_id,
-                snapshot_date=as_of_date,
-                actual_units=actual["units"],
-                actual_gross=actual["gross"],
-                actual_pay=actual["pay"],
+    if actual["gross"] is not None and actual["pay"] is not None:
+        with Session(engine) as session, session.begin():
+            snapshot = (
+                session.query(GoalProgressSnapshot)
+                .filter_by(goal_id=goal_id, snapshot_date=as_of_date)
+                .one_or_none()
             )
-            session.add(snapshot)
-        else:
-            snapshot.actual_units = actual["units"]
-            snapshot.actual_gross = actual["gross"]
-            snapshot.actual_pay = actual["pay"]
+            if snapshot is None:
+                snapshot = GoalProgressSnapshot(
+                    goal_id=goal_id,
+                    snapshot_date=as_of_date,
+                    actual_units=actual["units"],
+                    actual_gross=actual["gross"],
+                    actual_pay=actual["pay"],
+                )
+                session.add(snapshot)
+            else:
+                snapshot.actual_units = actual["units"]
+                snapshot.actual_gross = actual["gross"]
+                snapshot.actual_pay = actual["pay"]
 
     return {
         "target": goal_data["target"],

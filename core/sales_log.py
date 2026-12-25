@@ -84,10 +84,23 @@ def load_sales_log(
                 "Source": "Manual/Demo",
                 "Store": "Imperial Chevrolet" if deal["deal_type"] else "",
                 "Units": float(units),
-                "Front Gross": float(deal["front_gross"] or 0),
-                "Back Gross": float(deal["back_gross"] or 0),
-                "Total Gross": float(deal["total_gross"] or 0),
-                "Deal Pay": float(deal_pay),
+                "Front Gross": (
+                    None if pd.isna(deal["front_gross"]) else float(deal["front_gross"])
+                ),
+                "Back Gross": (
+                    None if pd.isna(deal["back_gross"]) else float(deal["back_gross"])
+                ),
+                "Total Gross": (
+                    None if pd.isna(deal["total_gross"]) else float(deal["total_gross"])
+                ),
+                "Deal Pay": (
+                    None
+                    if any(
+                        pd.isna(deal[field_name])
+                        for field_name in ("front_gross", "back_gross", "total_gross")
+                    )
+                    else float(deal_pay)
+                ),
                 "_deal_id": deal_id,
             }
         )
@@ -140,7 +153,7 @@ def load_sales_log(
                         "Front Gross": None if front_gross is None else float(front_gross),
                         "Back Gross": None if backend_gross is None else float(backend_gross),
                         "Total Gross": None,
-                        "Deal Pay": 0.0,
+                        "Deal Pay": None,
                         "_deal_id": None,
                     }
                 )
@@ -175,7 +188,7 @@ def load_sales_log(
 
 def summarize_sales_log(
     deals: pd.DataFrame, *, engine: Optional[Engine] = None
-) -> dict[str, float]:
+) -> dict[str, Optional[float]]:
     """Summarize filtered deals, including recorded CSI and volume pay."""
     if deals.empty:
         return {
@@ -186,16 +199,32 @@ def summarize_sales_log(
             "total_pay": 0.0,
         }
 
+    def sum_if_complete(column: str) -> Optional[float]:
+        values = deals[column]
+        if values.isna().any():
+            return None
+        return float(values.sum())
+
+    gross_summary = {
+        "front_gross": sum_if_complete("Front Gross"),
+        "back_gross": sum_if_complete("Back Gross"),
+        "total_gross": sum_if_complete("Total Gross"),
+    }
+    has_unknown_pay = (
+        deals["_deal_id"].isna().any()
+        or deals["Front Gross"].isna().any()
+        or deals["Back Gross"].isna().any()
+        or deals["Total Gross"].isna().any()
+    )
+
     config = load_config()
     with Session(engine or get_engine()) as session:
         deal_ids = [deal_id for deal_id in deals["_deal_id"].tolist() if deal_id is not None]
         if not deal_ids:
             return {
                 "units": float(deals["Units"].sum()),
-                "front_gross": float(deals["Front Gross"].sum()),
-                "back_gross": float(deals["Back Gross"].sum()),
-                "total_gross": float(deals["Total Gross"].sum()),
-                "total_pay": 0.0,
+                **gross_summary,
+                "total_pay": None,
             }
         components = (
             session.query(PayComponent)
@@ -244,8 +273,6 @@ def summarize_sales_log(
 
     return {
         "units": float(deals["Units"].sum()),
-        "front_gross": float(deals["Front Gross"].sum()),
-        "back_gross": float(deals["Back Gross"].sum()),
-        "total_gross": float(deals["Total Gross"].sum()),
-        "total_pay": float(total_pay),
+        **gross_summary,
+        "total_pay": None if has_unknown_pay else float(total_pay),
     }

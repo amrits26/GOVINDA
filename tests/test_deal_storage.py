@@ -5,7 +5,7 @@ from sqlalchemy import URL, create_engine
 from sqlalchemy.orm import Session
 
 from core.db import Deal, PayComponent, create_db
-from core.deal_storage import save_reviewed_deal
+from core.deal_storage import save_deal_entry, save_reviewed_deal
 
 
 def test_reviewed_deal_uses_configured_calculations_and_persists_components(tmp_path):
@@ -46,4 +46,39 @@ def test_reviewed_deal_uses_configured_calculations_and_persists_components(tmp_
         "onstar_retention_bonus": Decimal("0.00"),
         "units": Decimal("1.00"),
     }
+    engine.dispose()
+
+
+def test_incomplete_reviewed_deal_preserves_missing_gross_as_null(tmp_path):
+    engine = create_engine(URL.create("sqlite", database=str(tmp_path / "incomplete.db")))
+    create_db(engine)
+
+    deal_id, gross_verified, missing = save_deal_entry(
+        engine,
+        deal_date=date(2026, 12, 25),
+        stock_number="49831",
+    )
+
+    with Session(engine) as session:
+        saved = session.get(Deal, deal_id)
+        components = (
+            session.query(PayComponent)
+            .filter_by(deal_id=deal_id)
+            .all()
+        )
+
+    assert gross_verified is False
+    assert {"sale_price", "cost", "back_gross", "pack"} <= set(missing)
+    assert saved is not None
+    assert saved.stock_number == "49831"
+    assert saved.deal_date == date(2026, 12, 25)
+    assert saved.deal_type == "New"
+    assert saved.sale_price is None
+    assert saved.cost is None
+    assert saved.pack is None
+    assert saved.holdback is None
+    assert saved.front_gross is None
+    assert saved.back_gross is None
+    assert saved.total_gross is None
+    assert [component.component_name for component in components] == ["units"]
     engine.dispose()

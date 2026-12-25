@@ -61,6 +61,7 @@ def reconcile_week(
 
     reconciled_deals = []
     calculated_total = Decimal("0")
+    has_unverified_pay = False
     for deal in deals:
         deal_components = components_by_deal.get(deal.id, [])
         units_values = [
@@ -69,50 +70,68 @@ def reconcile_week(
             if component.component_name == "units" and component.amount is not None
         ]
         unit_count = sum(units_values, Decimal("0")) if units_values else Decimal("1")
-        pay = calculate_deal_pay(
-            deal.back_gross or Decimal("0"),
-            pay_plan,
-            desk_commissionable_front=deal.front_gross or Decimal("0"),
-            units=unit_count,
-            onstar_activated=any(
-                component.component_name == "onstar_activation_bonus"
-                and component.amount is not None
-                and component.amount > 0
-                for component in deal_components
-            ),
-            onstar_retained=any(
-                component.component_name == "onstar_retention_bonus"
-                and component.amount is not None
-                and component.amount > 0
-                for component in deal_components
-            ),
-        )
-        calculated_total += pay["pay_total"]
+        if (
+            deal.front_gross is None
+            or deal.back_gross is None
+            or deal.total_gross is None
+        ):
+            has_unverified_pay = True
+            pay = None
+            audit_trail = [
+                "UNVERIFIED — incomplete gross inputs; individual pay was not calculated."
+            ]
+        else:
+            pay = calculate_deal_pay(
+                deal.back_gross,
+                pay_plan,
+                desk_commissionable_front=deal.front_gross,
+                units=unit_count,
+                onstar_activated=any(
+                    component.component_name == "onstar_activation_bonus"
+                    and component.amount is not None
+                    and component.amount > 0
+                    for component in deal_components
+                ),
+                onstar_retained=any(
+                    component.component_name == "onstar_retention_bonus"
+                    and component.amount is not None
+                    and component.amount > 0
+                    for component in deal_components
+                ),
+            )
+            calculated_total += pay["pay_total"]
+            audit_trail = [
+                (
+                    f"Deal {deal.id} ({deal.stock_number or 'no stock number'}) "
+                    f"on {deal.deal_date}: recalculated from saved commissionable front "
+                    f"({deal.front_gross}), back gross ({deal.back_gross}), "
+                    f"and {unit_count} unit(s)."
+                ),
+                *pay["audit_trail"],
+            ]
         reconciled_deals.append(
             {
                 "id": deal.id,
                 "date": deal.deal_date,
                 "stock_number": deal.stock_number,
                 "model": deal.model,
-                "calculated_pay": pay["pay_total"],
-                "pay_components": pay["components"],
-                "audit_trail": [
-                    (
-                        f"Deal {deal.id} ({deal.stock_number or 'no stock number'}) "
-                        f"on {deal.deal_date}: recalculated from saved commissionable front "
-                        f"({deal.front_gross or Decimal('0')}), back gross "
-                        f"({deal.back_gross or Decimal('0')}), and {unit_count} unit(s)."
-                    ),
-                    *pay["audit_trail"],
-                ],
+                "calculated_pay": pay["pay_total"] if pay is not None else None,
+                "pay_components": pay["components"] if pay is not None else [],
+                "audit_trail": audit_trail,
             }
         )
 
+    calculated_result = None if has_unverified_pay else calculated_total
     return {
-        "calculated": calculated_total,
+        "calculated": calculated_result,
         "actual": actual,
-        "variance": actual - calculated_total,
+        "variance": (
+            actual - calculated_total if calculated_result is not None else None
+        ),
         "deal_count": len(reconciled_deals),
+        "unverified_count": sum(
+            deal["calculated_pay"] is None for deal in reconciled_deals
+        ),
         "deals": reconciled_deals,
     }
 

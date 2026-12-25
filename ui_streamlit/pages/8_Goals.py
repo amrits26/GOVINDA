@@ -2,6 +2,7 @@ import calendar
 import math
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import Optional
 
 import pandas as pd
 import streamlit as st
@@ -40,7 +41,9 @@ def horizon_dates(horizon: str, today: date) -> tuple[date, date]:
     return date(today.year, 1, 1), date(today.year, 12, 31)
 
 
-def format_metric(metric: str, value: Decimal) -> str:
+def format_metric(metric: str, value: Optional[Decimal]) -> str:
+    if value is None:
+        return "UNVERIFIED"
     if metric == "units":
         return f"{value:,g}"
     return f"${value:,.2f}"
@@ -134,7 +137,9 @@ for index, goal_horizon in enumerate(GOAL_HORIZONS):
                 continue
 
             progress = progress_by_horizon[goal_horizon]
-            if progress["on_track"]:
+            if progress["on_track"] is None:
+                st.warning("Progress is partially unverified because gross/pay inputs are missing.")
+            elif progress["on_track"]:
                 st.success("On track")
             else:
                 st.error("Behind pace")
@@ -157,7 +162,7 @@ for index, goal_horizon in enumerate(GOAL_HORIZONS):
                     f"**{label}:** {format_metric(metric, actual)} / "
                     f"{format_metric(metric, target)} ({percent_label})"
                 )
-                if target > 0:
+                if target > 0 and actual is not None:
                     st.progress(min(1.0, max(0.0, float(actual / target))))
 
 trend_goals = {

@@ -74,10 +74,22 @@ if start_date <= today.replace(month=12, day=31) and end_date >= today.replace(m
     )
 metrics = st.columns(5)
 metrics[0].metric("Total Units", f"{summary['units']:,g}")
-metrics[1].metric("Total Front Gross", f"${summary['front_gross']:,.2f}")
-metrics[2].metric("Total Back Gross", f"${summary['back_gross']:,.2f}")
-metrics[3].metric("Total Gross", f"${summary['total_gross']:,.2f}")
-metrics[4].metric("Total Pay", f"${summary['total_pay']:,.2f}")
+metrics[1].metric(
+    "Total Front Gross",
+    "UNVERIFIED" if summary["front_gross"] is None else f"${summary['front_gross']:,.2f}",
+)
+metrics[2].metric(
+    "Total Back Gross",
+    "UNVERIFIED" if summary["back_gross"] is None else f"${summary['back_gross']:,.2f}",
+)
+metrics[3].metric(
+    "Total Gross",
+    "UNVERIFIED" if summary["total_gross"] is None else f"${summary['total_gross']:,.2f}",
+)
+metrics[4].metric(
+    "Total Pay",
+    "UNVERIFIED" if summary["total_pay"] is None else f"${summary['total_pay']:,.2f}",
+)
 
 display_deals = filtered_deals.drop(columns=["_deal_id"], errors="ignore")
 if display_deals.empty:

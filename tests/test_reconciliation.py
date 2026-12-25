@@ -23,6 +23,7 @@ def seed_week_deals(engine):
                     model="Equinox",
                     front_gross=Decimal("1000"),
                     back_gross=Decimal("1000"),
+                    total_gross=Decimal("2000"),
                 ),
                 Deal(
                     deal_date=date(2026, 3, 4),
@@ -30,6 +31,7 @@ def seed_week_deals(engine):
                     model="Trax",
                     front_gross=Decimal("1000"),
                     back_gross=Decimal("1000"),
+                    total_gross=Decimal("2000"),
                 ),
                 Deal(
                     deal_date=date(2026, 3, 8),
@@ -37,6 +39,7 @@ def seed_week_deals(engine):
                     model="Blazer",
                     front_gross=Decimal("1000"),
                     back_gross=Decimal("1000"),
+                    total_gross=Decimal("2000"),
                 ),
             ]
         )
@@ -79,4 +82,28 @@ def test_get_missing_deals_reports_both_sides(tmp_path):
         ("office", "STOCK-3"),
         ("govinda", "OFFICE-ONLY"),
     ]
+    engine.dispose()
+
+
+def test_reconcile_week_does_not_calculate_pay_for_incomplete_gross(tmp_path):
+    engine = create_engine(URL.create("sqlite", database=str(tmp_path / "incomplete.db")))
+    create_db(engine)
+    with Session(engine) as session, session.begin():
+        session.add(
+            Deal(
+                deal_date=WEEK_START,
+                stock_number="INCOMPLETE",
+                front_gross=Decimal("500"),
+                back_gross=None,
+                total_gross=None,
+            )
+        )
+
+    result = reconcile_week(WEEK_START, WEEK_END, 800, engine=engine)
+
+    assert result["calculated"] is None
+    assert result["variance"] is None
+    assert result["unverified_count"] == 1
+    assert result["deals"][0]["calculated_pay"] is None
+    assert "UNVERIFIED" in result["deals"][0]["audit_trail"][0]
     engine.dispose()

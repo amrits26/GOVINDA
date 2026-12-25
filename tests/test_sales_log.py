@@ -210,7 +210,30 @@ def test_summarize_sales_log_ignores_missing_deal_ids(tmp_path):
 
     summary = summarize_sales_log(deals, engine=engine)
     assert summary["units"] == 11.0
-    assert summary["total_pay"] >= 0.0
+    assert summary["total_pay"] is None
+    engine.dispose()
+
+
+def test_sales_log_keeps_missing_gross_unverified(tmp_path):
+    engine = create_engine(URL.create("sqlite", database=str(tmp_path / "incomplete.db")))
+    create_db(engine)
+    with Session(engine) as session, session.begin():
+        session.add(
+            Deal(
+                deal_date=date(2026, 3, 5),
+                stock_number="INCOMPLETE",
+                front_gross=Decimal("500"),
+            )
+        )
+
+    deals = load_sales_log(engine=engine)
+    summary = summarize_sales_log(deals, engine=engine)
+
+    assert pd.isna(deals.loc[0, "Back Gross"])
+    assert pd.isna(deals.loc[0, "Deal Pay"])
+    assert summary["back_gross"] is None
+    assert summary["total_gross"] is None
+    assert summary["total_pay"] is None
     engine.dispose()
 
 

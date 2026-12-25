@@ -1,11 +1,17 @@
 from concurrent.futures import Future
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
 import streamlit
+from sqlalchemy import URL, create_engine
+from sqlalchemy.orm import Session
 from streamlit.testing.v1 import AppTest
 
 import core.assistant as assistant
+import core.db as database
+from core.deal_storage import save_deal_entry
+from core.goals import create_goal
 import core.inventory as inventory
 import core.voice as voice
 
@@ -42,7 +48,6 @@ def test_sales_log_page_renders_without_exceptions():
         str(ROOT / "ui_streamlit" / "pages" / "2_Sales_Log.py"),
         default_timeout=30,
     ).run()
-
     assert not app.exception
     assert any(metric.label == "Total Units" for metric in app.metric)
     assert any(button.label == "Download as CSV" for button in app.get("download_button"))
@@ -69,6 +74,119 @@ def test_upload_page_renders_without_exceptions():
     assert any(uploader.label == "Choose a deal document" for uploader in app.get("file_uploader"))
     assert any(field.label == "Stock Number" for field in app.text_input)
     assert any(field.label == "Sale Price" for field in app.number_input)
+
+
+def test_deal_entry_saves_with_only_date_stock_and_confirmation(tmp_path, monkeypatch):
+    engine = create_engine(URL.create("sqlite", database=str(tmp_path / "deal-entry.db")))
+    database.create_db(engine)
+    monkeypatch.setattr(database, "get_engine", lambda: engine)
+    streamlit.cache_resource.clear()
+
+    app = AppTest.from_file(
+        str(PAGES_DIRECTORY / "1_Deal_Entry.py"),
+        default_timeout=30,
+    ).run()
+    next(field for field in app.date_input if field.label == "Deal date").set_value(
+        date(2026, 12, 25)
+    )
+    next(field for field in app.text_input if field.label == "Stock number").set_value(
+        "49831"
+    )
+    next(
+        item
+        for item in app.checkbox
+        if item.label == "I reviewed this deal and confirm it may be saved"
+    ).set_value(True)
+    next(item for item in app.button if item.label == "Save deal").click().run()
+
+    assert not app.exception
+    with Session(engine) as session:
+        saved = session.query(database.Deal).filter_by(stock_number="49831").one()
+    assert saved.deal_date is not None
+    assert saved.sale_price is None
+    assert saved.cost is None
+    assert saved.back_gross is None
+    assert saved.total_gross is None
+    engine.dispose()
+    streamlit.cache_resource.clear()
+
+
+def test_deal_entry_preview_missing_gross_is_unverified_and_invalid_text_errors(
+    tmp_path, monkeypatch
+):
+    engine = create_engine(URL.create("sqlite", database=str(tmp_path / "preview.db")))
+    database.create_db(engine)
+    monkeypatch.setattr(database, "get_engine", lambda: engine)
+    streamlit.cache_resource.clear()
+
+    app = AppTest.from_file(
+        str(PAGES_DIRECTORY / "1_Deal_Entry.py"),
+        default_timeout=30,
+    ).run()
+    next(item for item in app.button if item.label == "Preview calculations").click().run()
+    assert not app.exception
+    assert any("UNVERIFIED" in warning.value for warning in app.warning)
+
+    next(field for field in app.text_input if field.label == "Sale price (optional)").set_value(
+        "not-a-number"
+    )
+    next(item for item in app.button if item.label == "Preview calculations").click().run()
+    assert not app.exception
+    assert any("Sale price must be a valid number" in error.value for error in app.error)
+    engine.dispose()
+    streamlit.cache_resource.clear()
+
+
+def test_incomplete_deal_renders_safely_in_downstream_pages(tmp_path, monkeypatch):
+    engine = create_engine(URL.create("sqlite", database=str(tmp_path / "downstream.db")))
+    database.create_db(engine)
+    monkeypatch.setattr(database, "get_engine", lambda: engine)
+    today = date.today()
+    save_deal_entry(
+        engine,
+        deal_date=today,
+        stock_number="INCOMPLETE",
+    )
+    create_goal(
+        "daily",
+        target_units=1,
+        target_gross=500,
+        target_pay=100,
+        start_date=today,
+        end_date=today,
+        engine=engine,
+    )
+
+    downstream_pages = (
+        "0_Home.py",
+        "2_Sales_Log.py",
+        "7_Reconciliation.py",
+        "8_Goals.py",
+        "9_Coaching.py",
+    )
+    for page_name in downstream_pages:
+        streamlit.cache_resource.clear()
+        app = AppTest.from_file(
+            str(PAGES_DIRECTORY / page_name),
+            default_timeout=30,
+        ).run()
+        if page_name == "7_Reconciliation.py":
+            next(button for button in app.button if button.label == "Reconcile week").click().run()
+            assert any(
+                metric.label == "Calculated" and metric.value == "UNVERIFIED"
+                for metric in app.metric
+            )
+        if page_name == "2_Sales_Log.py":
+            assert any(
+                metric.label == "Total Gross" and metric.value == "UNVERIFIED"
+                for metric in app.metric
+            )
+        if page_name == "8_Goals.py":
+            assert any("partially unverified" in warning.value for warning in app.warning)
+        assert not app.exception, f"{page_name} raised: {app.exception}"
+
+    engine.dispose()
+    streamlit.cache_resource.clear()
 
 
 def test_memory_page_renders_without_exceptions():

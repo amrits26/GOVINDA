@@ -305,7 +305,7 @@ if st.button("Send", key="home_ai_send"):
         with st.spinner("GOVINDA is responding..."):
             result = run_govinda_agent(prompt.strip(), st.session_state.get("chat_messages", []))
         st.write(result["response"])
-st.page_link("pages/3_Ask_Govinda.py", label="Open full Ask GOVINDA")
+st.markdown("[Open full Ask GOVINDA](pages/3_Ask_Govinda.py)")
 
 st.markdown('<div id="system" class="govinda-section"></div>', unsafe_allow_html=True)
 st.subheader("System")

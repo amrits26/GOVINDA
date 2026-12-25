@@ -5,6 +5,12 @@ known subtotals: unresolved rows are shown separately and are not represented
 as zero. Gross and net totals come from the reviewed period-level CSV.
 Coverage is 26 weekly checks, paid June 26 through December 18, 2026.
 
+The former `payroll_review_draft.csv` was quarantined at
+`data/paychecks/archive/payroll_review_draft.csv` and is not an import source.
+It mixed 2024 and 2026 periods and contained unverified/partially structured
+bonus values, so it was rejected in favor of the reviewed period and line-item
+CSVs. The archive path remains excluded by local `.gitignore` rules.
+
 | Pay month | Commission | Bonus (generic; known subtotal) | Regular | Overtime (known subtotal) | Gross pay | Net pay |
 |---|---:|---:|---:|---:|---:|---:|
 | 2026-06 | $310.00 | $0.00 | $600.00 | $396.45 | $1,306.45 | $1,022.56 |

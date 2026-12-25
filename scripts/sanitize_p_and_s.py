@@ -31,6 +31,7 @@ COLUMNS = (
 
 OVERRIDE_FIELDS = (
     "deal_id",
+    "store",
     "sale_date",
     "stock_no",
     "vin",
@@ -177,9 +178,8 @@ def apply_manual_overrides(
 ) -> dict[str, str]:
     merged = row.copy()
     for field in OVERRIDE_FIELDS:
-        value = overrides.get(field, "").strip()
-        if value:
-            merged[field] = value
+        if field in overrides:
+            merged[field] = overrides[field].strip()
     return merged
 
 
@@ -192,9 +192,15 @@ def print_completeness(rows: list[dict[str, str]]) -> None:
         "sale_price",
         "trade_allowance",
         "front_gross",
+        "backend_gross",
+        "store",
     ):
         complete = sum(bool(row.get(field, "").strip()) for row in rows)
         print(f"{field}: OK={complete} BLANK={len(rows) - complete}")
+
+
+def list_source_pdfs(source_dir: Path) -> list[Path]:
+    return sorted(source_dir.glob("*.pdf"), key=lambda path: path.name.lower())
 
 
 # Current unit policy for a later import: eight packet-backed deals count at Imperial;
@@ -215,7 +221,7 @@ def main() -> None:
 
     rows = []
     warnings = []
-    pdf_files = sorted(SOURCE_DIR.glob("#*.pdf"), key=lambda path: int(re.search(r"\d+", path.stem).group()))
+    pdf_files = list_source_pdfs(SOURCE_DIR)
 
     for pdf_path in pdf_files:
         deal_dir = RAW_TEXT_DIR / pdf_path.stem
@@ -230,20 +236,20 @@ def main() -> None:
         fields = parse_packet_text(pages)
         row = apply_manual_overrides(
             {
-            "deal_id": fields["deal_id"],
-            "source_file": pdf_path.name,
-            "store": "imperial_chevrolet",
-            "stock_no": fields["stock_no"],
-            "vin": fields["vin"],
-            "sale_date": fields["sale_date"],
-            "model": fields["model"],
-            "sale_price": fields["sale_price"],
-            "trade_allowance": fields["trade_allowance"],
-            "front_gross": fields["front_gross"],
-            "backend_gross": fields["backend_gross"],
-            "counts_toward_units": "",
-            "date_candidates": fields["date_candidates"],
-            "notes": "OCR extraction; verify before import",
+                "deal_id": fields["deal_id"],
+                "source_file": pdf_path.name,
+                "store": "",
+                "stock_no": fields["stock_no"],
+                "vin": fields["vin"],
+                "sale_date": fields["sale_date"],
+                "model": fields["model"],
+                "sale_price": fields["sale_price"],
+                "trade_allowance": fields["trade_allowance"],
+                "front_gross": fields["front_gross"],
+                "backend_gross": fields["backend_gross"],
+                "counts_toward_units": "",
+                "date_candidates": fields["date_candidates"],
+                "notes": "OCR extraction; verify before import",
             },
             manual_overrides.get(pdf_path.name, {}),
         )

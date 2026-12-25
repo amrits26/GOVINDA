@@ -1,6 +1,7 @@
 from scripts.sanitize_p_and_s import (
     apply_manual_overrides,
     classify_page,
+    list_source_pdfs,
     parse_packet_text,
     print_completeness,
 )
@@ -58,12 +59,14 @@ def test_nonblank_manual_values_override_ocr_but_blank_values_do_not():
             "deal_id": "OCR-ID",
             "sale_date": "",
             "counts_toward_units": "",
+            "trade_allowance": "999.00",
             "notes": "OCR extraction",
         },
         {
             "deal_id": "MANUAL-ID",
             "sale_date": "",
             "counts_toward_units": "0",
+            "trade_allowance": "",
             "notes": "",
         },
     )
@@ -72,7 +75,8 @@ def test_nonblank_manual_values_override_ocr_but_blank_values_do_not():
         "deal_id": "MANUAL-ID",
         "sale_date": "",
         "counts_toward_units": "0",
-        "notes": "OCR extraction",
+        "trade_allowance": "",
+        "notes": "",
     }
 
 
@@ -80,11 +84,20 @@ def test_completeness_report_contains_only_field_counts(capsys):
     print_completeness(
         [
             {"vin": "not-for-output", "model": ""},
-            {"vin": "", "model": "not-for-output"},
+            {"vin": "", "model": "not-for-output", "backend_gross": ""},
         ]
     )
 
     output = capsys.readouterr().out
     assert "vin: OK=1 BLANK=1" in output
     assert "model: OK=1 BLANK=1" in output
+    assert "backend_gross: OK=0 BLANK=2" in output
     assert "not-for-output" not in output
+
+
+def test_source_pdf_listing_includes_arbitrary_packet_names(tmp_path):
+    (tmp_path / "#9.pdf").touch()
+    (tmp_path / "ford.pdf").touch()
+    (tmp_path / "ignore.txt").touch()
+
+    assert [path.name for path in list_source_pdfs(tmp_path)] == ["#9.pdf", "ford.pdf"]

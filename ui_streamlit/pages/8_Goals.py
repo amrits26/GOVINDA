@@ -1,4 +1,5 @@
 import calendar
+import math
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -6,7 +7,7 @@ import pandas as pd
 import streamlit as st
 from sqlalchemy.orm import Session
 
-from core.db import GoalProgressSnapshot, create_db, get_engine
+from core.db import GoalProgressSnapshot, TeamGoalSnapshot, create_db, get_engine
 from core.goals import (
     GOAL_HORIZONS,
     calculate_goal_progress,
@@ -47,6 +48,27 @@ def format_metric(metric: str, value: Decimal) -> str:
 
 engine = get_database_engine()
 today = date.today()
+with Session(engine) as session:
+    team_rows = (
+        session.query(TeamGoalSnapshot)
+        .filter(TeamGoalSnapshot.snapshot_month == "2026-12")
+        .all()
+    )
+if team_rows:
+    st.subheader("December 2026 team benchmark")
+    my_row = next((row for row in team_rows if row.rep_alias == "YOU"), None)
+    units = [row.units for row in team_rows]
+    median_units = float(pd.Series(units).median())
+    ordered_units = sorted(units)
+    cutoff_index = math.ceil(0.75 * len(ordered_units)) - 1
+    top_quartile = ordered_units[max(0, cutoff_index)]
+    if my_row:
+        st.info(
+            f"YOU: {my_row.units} units, tied rank #{my_row.rank_position}. "
+            f"Team median: {median_units:g}; top-quartile cutoff: {top_quartile:g}. "
+            "Gross metrics unavailable."
+        )
+        st.markdown("[Read the December benchmark](/docs/TEAM_BENCHMARK.md)")
 horizon = st.selectbox(
     "Goal horizon",
     options=GOAL_HORIZONS,

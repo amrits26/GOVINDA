@@ -65,6 +65,13 @@ else:
     )
 
 summary = summarize_sales_log(filtered_deals, engine=engine)
+today = date.today()
+if start_date <= today.replace(month=12, day=31) and end_date >= today.replace(month=12, day=1):
+    st.info(
+        "December imported packets: 7 Imperial units, 1 other-store Ford (non-counting). "
+        "Team goal: 9 Imperial units; 2 Imperial packets are missing. "
+        "Missing packet rows and gross figures are not invented."
+    )
 metrics = st.columns(5)
 metrics[0].metric("Total Units", f"{summary['units']:,g}")
 metrics[1].metric("Total Front Gross", f"${summary['front_gross']:,.2f}")

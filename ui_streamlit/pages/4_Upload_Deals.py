@@ -67,8 +67,13 @@ fields = st.session_state.get("deal_document_fields")
 if fields:
     st.subheader("Review extracted fields")
     st.caption("Unrecognized fields are blank. Verify values against the original document.")
-    st.json({field: fields[field] for field in DEAL_FIELDS})
+    st.json({field: fields.get(field) for field in DEAL_FIELDS})
     with st.form("deal_document_review"):
+        packet_sale_date = fields.get("sale_date")
+        reviewed_sale_date = st.date_input(
+            "Packet sale date",
+            value=packet_sale_date if packet_sale_date else date.today(),
+        )
         stock_number = st.text_input("Stock Number", value=fields["stock_number"])
         year = st.number_input(
             "Year",
@@ -116,7 +121,7 @@ if fields:
             try:
                 save_reviewed_deal(
                     get_database_engine(),
-                    deal_date=date.today(),
+                    deal_date=reviewed_sale_date,
                     stock_number=stock_number.strip(),
                     year=int(year),
                     model=model.strip(),

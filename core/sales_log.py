@@ -24,9 +24,10 @@ def load_sales_log(
     *,
     engine: Optional[Engine] = None,
 ) -> pd.DataFrame:
-    """Return saved deals with recorded units and deal pay, filtered locally."""
+    """Return legacy deals and reviewed packet imports, filtered by sale date."""
     engine = engine or get_engine()
     create_db(engine)
+    legacy_rows = []
     with Session(engine) as session:
         query = session.query(Deal)
         if start_date is not None:
@@ -53,7 +54,7 @@ def load_sales_log(
         if component.deal_id is not None:
             components_by_deal.setdefault(component.deal_id, []).append(component)
 
-    rows = []
+    legacy_rows = []
     for _, deal in deals.iterrows():
         deal_id = int(deal["id"])
         deal_components = components_by_deal.get(deal_id, [])
@@ -73,13 +74,15 @@ def load_sales_log(
             ),
             Decimal("0"),
         )
-        rows.append(
+        legacy_rows.append(
             {
                 "Date": deal["deal_date"],
                 "Stock Number": deal["stock_number"],
                 "Year": deal["year"],
                 "Model": deal["model"],
                 "Deal Type": deal["deal_type"],
+                "Source": "Manual/Demo",
+                "Store": "Imperial Chevrolet" if deal["deal_type"] else "",
                 "Units": float(units),
                 "Front Gross": float(deal["front_gross"] or 0),
                 "Back Gross": float(deal["back_gross"] or 0),
@@ -88,6 +91,68 @@ def load_sales_log(
                 "_deal_id": deal_id,
             }
         )
+
+    imported_rows = []
+    with engine.connect() as connection:
+        table_exists = connection.exec_driver_sql(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='deal_history'"
+        ).fetchone()
+        if table_exists and not deal_type:
+            where = []
+            parameters = []
+            if start_date is not None:
+                where.append("sale_date >= ?")
+                parameters.append(start_date.isoformat())
+            if end_date is not None:
+                where.append("sale_date <= ?")
+                parameters.append(end_date.isoformat())
+            if model:
+                where.append("model = ?")
+                parameters.append(model)
+            query = "SELECT id, store, stock_no, sale_date, model, sale_price, trade_allowance, front_gross, backend_gross, counts_toward_units, source_file FROM deal_history"
+            if where:
+                query += " WHERE " + " AND ".join(where)
+            result = connection.exec_driver_sql(query, tuple(parameters))
+            for row in result:
+                (
+                    history_id,
+                    store,
+                    stock_no,
+                    sale_date_text,
+                    model_value,
+                    sale_price,
+                    trade_allowance,
+                    front_gross,
+                    backend_gross,
+                    counts_toward_units,
+                    source_file,
+                ) = row
+                imported_rows.append(
+                    {
+                        "Date": pd.to_datetime(sale_date_text).date() if sale_date_text else None,
+                        "Stock Number": stock_no,
+                        "Year": None,
+                        "Model": model_value,
+                        "Deal Type": "Imported",
+                        "Source": "Imported packet",
+                        "Store": "Other store (non-counting)" if store == "other_store" else "Imperial Chevrolet",
+                        "Units": float(counts_toward_units or 0),
+                        "Front Gross": None if front_gross is None else float(front_gross),
+                        "Back Gross": None if backend_gross is None else float(backend_gross),
+                        "Total Gross": None,
+                        "Deal Pay": 0.0,
+                        "_deal_id": None,
+                    }
+                )
+
+    rows = [*legacy_rows, *imported_rows]
+    rows.sort(
+        key=lambda row: (
+            row["Date"] is not None,
+            row["Date"] or date.min,
+        ),
+        reverse=True,
+    )
     return pd.DataFrame(
         rows,
         columns=[
@@ -96,6 +161,8 @@ def load_sales_log(
             "Year",
             "Model",
             "Deal Type",
+            "Source",
+            "Store",
             "Units",
             "Front Gross",
             "Back Gross",
@@ -121,7 +188,15 @@ def summarize_sales_log(
 
     config = load_config()
     with Session(engine or get_engine()) as session:
-        deal_ids = deals["_deal_id"].tolist()
+        deal_ids = [deal_id for deal_id in deals["_deal_id"].tolist() if deal_id is not None]
+        if not deal_ids:
+            return {
+                "units": float(deals["Units"].sum()),
+                "front_gross": float(deals["Front Gross"].sum()),
+                "back_gross": float(deals["Back Gross"].sum()),
+                "total_gross": float(deals["Total Gross"].sum()),
+                "total_pay": 0.0,
+            }
         components = (
             session.query(PayComponent)
             .filter(PayComponent.deal_id.in_(deal_ids))

@@ -72,6 +72,18 @@ def inspect_database(database_path: Path) -> dict:
 
             data_counts = {
                 "deals": count_rows("deals"),
+                "deal_history": count_rows("deal_history"),
+                "deal_history_imperial": count_rows(
+                    "deal_history",
+                    "WHERE store = ?",
+                    ("imperial_chevrolet",),
+                ),
+                "deal_history_other_store": count_rows(
+                    "deal_history",
+                    "WHERE store = ?",
+                    ("other_store",),
+                ),
+                "team_goal_snapshots": count_rows("team_goal_snapshots"),
                 "active_goals": count_rows(
                     "goals",
                     "WHERE start_date <= ? AND end_date >= ?",
@@ -131,11 +143,15 @@ if not database_health["accessible"]:
 else:
     data = database_health["data_counts"]
     st.subheader("Data")
-    data_columns = st.columns(4)
-    data_columns[0].metric("Total deals", f"{data['deals']:,}")
-    data_columns[1].metric("Active goals", f"{data['active_goals']:,}")
-    data_columns[2].metric("Total memories", f"{data['memories']:,}")
-    data_columns[3].metric(
+    data_columns = st.columns(5)
+    data_columns[0].metric("Legacy deals", f"{data['deals']:,}")
+    data_columns[1].metric(
+        "Imported deal_history",
+        f"{data['deal_history']:,}",
+    )
+    data_columns[2].metric("Active goals", f"{data['active_goals']:,}")
+    data_columns[3].metric("Team goal snapshots", f"{data['team_goal_snapshots']:,}")
+    data_columns[4].metric(
         "Imported inventory vehicles",
         f"{data['inventory_vehicles']:,}",
     )

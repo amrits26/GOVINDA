@@ -17,6 +17,7 @@ PAGES_DIRECTORY = ROOT / "ui_streamlit" / "pages"
 def test_every_streamlit_page_renders_without_exceptions():
     page_paths = sorted(PAGES_DIRECTORY.glob("*.py"))
     expected_pages = {
+        "0_Home.py",
         "1_Deal_Entry.py",
         "2_Sales_Log.py",
         "3_Ask_Govinda.py",
@@ -339,3 +340,14 @@ def test_dashboard_app_renders_without_exceptions():
         {"MTD units", "MTD total gross", "MTD pay"}
     )
     assert len(app.get("progress")) >= 1
+
+
+def test_home_sections_and_navigation_chips_render():
+    app = AppTest.from_file(
+        str(ROOT / "ui_streamlit" / "pages" / "0_Home.py"),
+        default_timeout=30,
+    ).run()
+
+    assert not app.exception
+    assert any("December Imperial" in metric.label for metric in app.metric)
+    assert any("Pending Deals" in heading.value for heading in app.subheader)

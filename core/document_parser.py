@@ -1,6 +1,7 @@
 """Local extraction and field parsing for dealership deal documents."""
 
 import re
+from datetime import date, datetime
 from io import BytesIO
 from typing import Any, Optional
 
@@ -8,6 +9,7 @@ import pdfplumber
 
 
 DEAL_FIELDS = (
+    "sale_date",
     "stock_number",
     "year",
     "model",
@@ -90,7 +92,23 @@ def parse_deal_fields(text: str) -> dict[str, Any]:
         model = vehicle_model_match.group(1).strip()
     else:
         model = ""
+    sale_date_match = re.search(
+        r"\bsale\s+date\s*[:#=-]\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})"
+        r"|\bdate\s+of\s+sale\s*[:#=-]\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})",
+        text,
+        re.I,
+    )
+    extracted_sale_date = None
+    if sale_date_match:
+        raw_date = sale_date_match.group(1) or sale_date_match.group(2)
+        for date_format in ("%m/%d/%Y", "%m-%d-%Y", "%m/%d/%y", "%m-%d-%y"):
+            try:
+                extracted_sale_date = datetime.strptime(raw_date, date_format).date()
+                break
+            except ValueError:
+                continue
     result: dict[str, Any] = {
+        "sale_date": extracted_sale_date,
         "stock_number": stock_match.group(1) if stock_match else "",
         "year": int(year_match.group(1)) if year_match else None,
         "model": model,

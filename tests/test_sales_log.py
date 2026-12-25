@@ -125,3 +125,54 @@ def test_empty_sales_log_has_zero_summary(tmp_path):
         "total_pay": 0.0,
     }
     engine.dispose()
+
+
+def test_sales_log_merges_imported_deal_history_by_sale_date(tmp_path):
+    engine = create_engine(URL.create("sqlite", database=str(tmp_path / "sales.db")))
+    create_db(engine)
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            """
+            CREATE TABLE deal_history (
+                id INTEGER PRIMARY KEY,
+                deal_id TEXT NOT NULL,
+                source_file TEXT NOT NULL,
+                source TEXT NOT NULL,
+                store TEXT NOT NULL,
+                stock_no TEXT,
+                vin TEXT,
+                sale_date TEXT,
+                model TEXT,
+                sale_price NUMERIC,
+                trade_allowance NUMERIC,
+                front_gross NUMERIC,
+                backend_gross NUMERIC,
+                counts_toward_units INTEGER NOT NULL,
+                date_candidates TEXT,
+                notes TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO deal_history "
+            "(deal_id,source_file,source,store,stock_no,sale_date,model,front_gross,backend_gross,counts_toward_units) "
+            "VALUES ('H-1','packet.pdf','sanitized','imperial_chevrolet','S-900','2026-12-10','Tahoe',NULL,NULL,1)"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO deal_history "
+            "(deal_id,source_file,source,store,stock_no,sale_date,model,front_gross,backend_gross,counts_toward_units) "
+            "VALUES ('H-2','ford.pdf','sanitized','other_store','F-900','2026-12-11','Transit',NULL,NULL,0)"
+        )
+
+    deals = load_sales_log(
+        date(2026, 12, 1),
+        date(2026, 12, 31),
+        engine=engine,
+    )
+
+    assert len(deals) == 2
+    assert set(deals["Source"]) == {"Imported packet"}
+    assert "Other store (non-counting)" in set(deals["Store"])
+    assert float(deals["Units"].sum()) == 1.0
+    engine.dispose()

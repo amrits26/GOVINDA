@@ -7,6 +7,7 @@ from typing import Optional
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Enum,
@@ -63,6 +64,67 @@ class Deal(TimestampMixin, Base):
     total_gross: Mapped[Optional[Decimal]] = mapped_column(Numeric(12, 2))
     deal_type: Mapped[Optional[str]] = mapped_column(String(100))
     notes: Mapped[Optional[str]] = mapped_column(Text)
+
+
+class PendingDeal(Base):
+    __tablename__ = "pending_deals"
+    __table_args__ = (
+        CheckConstraint(
+            "stage IN ('pending','ordered','financing','delivered','canceled')",
+            name="ck_pending_deal_stage",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    stock_no: Mapped[Optional[str]] = mapped_column(Text)
+    vin: Mapped[Optional[str]] = mapped_column(Text)
+    model: Mapped[Optional[str]] = mapped_column(Text)
+    stage: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        info={"check": "stage IN ('pending','ordered','financing','delivered','canceled')"},
+    )
+    expected_date: Mapped[Optional[str]] = mapped_column(Text)
+    note: Mapped[Optional[str]] = mapped_column(Text)
+    archived: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[str] = mapped_column(Text, server_default=func.current_timestamp())
+
+
+class Note(Base):
+    __tablename__ = "notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    note_date: Mapped[Optional[str]] = mapped_column(Text)
+    title: Mapped[Optional[str]] = mapped_column(Text)
+    body: Mapped[Optional[str]] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(Text, nullable=False, default="general")
+    pinned: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    archived: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[str] = mapped_column(Text, server_default=func.current_timestamp())
+    updated_at: Mapped[Optional[str]] = mapped_column(Text)
+
+
+class WorkSchedule(Base):
+    __tablename__ = "work_schedule"
+    __table_args__ = (
+        CheckConstraint("weekday BETWEEN 0 AND 6", name="ck_work_schedule_weekday"),
+    )
+
+    weekday: Mapped[int] = mapped_column(Integer, primary_key=True)
+    start_time: Mapped[Optional[str]] = mapped_column(Text)
+    end_time: Mapped[Optional[str]] = mapped_column(Text)
+    is_off: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    alternate_rule: Mapped[str] = mapped_column(Text, nullable=False, default="none")
+
+
+class ScheduleOverride(Base):
+    __tablename__ = "schedule_overrides"
+
+    date: Mapped[str] = mapped_column(Text, primary_key=True)
+    start_time: Mapped[Optional[str]] = mapped_column(Text)
+    end_time: Mapped[Optional[str]] = mapped_column(Text)
+    is_off: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[Optional[str]] = mapped_column(Text)
 
 
 class CommissionReconciliation(Base):

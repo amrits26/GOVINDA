@@ -26,6 +26,7 @@ def test_parse_deal_fields_extracts_labeled_values_and_leaves_missing_blank():
 
     assert tuple(fields) == DEAL_FIELDS
     assert fields == {
+        "sale_date": None,
         "stock_number": "S-201",
         "year": 2026,
         "model": "Equinox",
@@ -58,6 +59,7 @@ def test_image_extraction_uses_the_local_ocr_engine():
 
 def test_unlabeled_fields_remain_empty():
     assert parse_deal_fields("No recognizable deal data") == {
+        "sale_date": None,
         "stock_number": "",
         "year": None,
         "model": "",
@@ -67,3 +69,8 @@ def test_unlabeled_fields_remain_empty():
         "trade_acv": None,
         "back_gross": None,
     }
+
+
+def test_sale_date_is_extracted_when_labeled():
+    fields = parse_deal_fields("Sale Date: 12/25/2026")
+    assert fields["sale_date"].isoformat() == "2026-12-25"

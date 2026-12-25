@@ -4,6 +4,7 @@
 
 - **Command Center:** The default Home view uses grouped `st.navigation`; it merges legacy `deals` with reviewed `deal_history` in the Sales Log and includes the December team benchmark, pending deals, notes, calendar, improvement, and AI dock sections.
 - **Additive tables:** `pending_deals`, `notes`, `work_schedule`, and `schedule_overrides` are additive. Schedule defaults and the 2026-12-25 / 2026-12-27 working overrides are deterministic and archived data is not deleted.
+- **December visibility:** Sales Log merges legacy `deals` with reviewed `deal_history`. The 7 Imperial packets count as units; the 1 other-store Ford does not; 2 missing Imperial packets are shown as a warning only. Imported gross/pay remain unavailable until valid source values exist.
 
 - **Tests:** `python -m pytest -q` passed with 104 tests.
 - **Demo database counts (Step 2):** `deals`: 2; `goals`: 1; `daily_checkins`: 2; `inventory`: 3; `memories`: 0. The seeder does not create memories.

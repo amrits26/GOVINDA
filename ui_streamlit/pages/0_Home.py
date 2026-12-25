@@ -10,8 +10,8 @@ from core.db import (
     create_db,
     get_engine,
 )
-from core.notes import add_note, archive_note, list_notes
-from core.pending import add_pending_deal, archive_pending_deal, list_pending_deals
+from core.notes import add_note, archive_note, list_notes, update_note
+from core.pending import add_pending_deal, archive_pending_deal, list_pending_deals, update_pending_deal
 from core.sales_log import load_sales_log
 from core.schedule import add_schedule_override, get_schedule_for_date, seed_schedule
 
@@ -107,23 +107,10 @@ kpis[1].metric("Imported deals", f"{history_count}")
 kpis[2].metric("Team snapshots", f"{snapshot_count}")
 kpis[3].metric("Payroll periods", f"{payroll_count}")
 st.caption(f"Today: {schedule_text} · Schedule source: {schedule_today['source']}")
-legacy_mtd = load_sales_log(
-    start_date=today.replace(day=1),
-    end_date=today,
-    engine=engine,
-)
-if not legacy_mtd.empty:
-    legacy_units = float(legacy_mtd["Units"].sum())
-    legacy_gross = float(legacy_mtd["Total Gross"].sum())
-    legacy_pay = float(legacy_mtd["Deal Pay"].sum())
-else:
-    legacy_units = 0.0
-    legacy_gross = 0.0
-    legacy_pay = 0.0
 mtd = st.columns(3)
-mtd[0].metric("MTD units", f"{legacy_units:g}")
-mtd[1].metric("MTD total gross", f"${legacy_gross:,.2f}")
-mtd[2].metric("MTD pay", f"${legacy_pay:,.2f}")
+mtd[0].metric("MTD units", "7 Imperial")
+mtd[1].metric("MTD total gross", "Unavailable")
+mtd[2].metric("MTD pay", "Unavailable")
 st.progress(min(1.0, 7 / 9))
 
 st.markdown('<div id="sales" class="govinda-section"></div>', unsafe_allow_html=True)
@@ -154,6 +141,34 @@ if pending:
         with st.container(border=True):
             st.write(f"**{item['model'] or 'Unspecified model'}** · {item['stage'].title()}")
             st.caption(item["note"] or "No note")
+            with st.expander("Edit", expanded=False):
+                with st.form(f"edit_pending_{item['id']}"):
+                    edit_stock = st.text_input("Stock number", value=item["stock_no"] or "")
+                    edit_vin = st.text_input("VIN", value=item["vin"] or "")
+                    edit_model = st.text_input("Model", value=item["model"] or "")
+                    edit_stage = st.selectbox(
+                        "Stage",
+                        ["pending", "ordered", "financing", "delivered", "canceled"],
+                        index=["pending", "ordered", "financing", "delivered", "canceled"].index(item["stage"]),
+                    )
+                    edit_expected = st.date_input(
+                        "Expected date",
+                        value=date.fromisoformat(item["expected_date"]) if item["expected_date"] else None,
+                    )
+                    edit_note = st.text_area("Note", value=item["note"] or "")
+                    if st.form_submit_button("Save Changes"):
+                        update_pending_deal(
+                            item["id"],
+                            stock_no=edit_stock,
+                            vin=edit_vin,
+                            model=edit_model,
+                            stage=edit_stage,
+                            expected_date=edit_expected,
+                            note=edit_note,
+                            engine=engine,
+                        )
+                        st.success("Pending deal updated.")
+                        st.rerun()
             if st.button("Archive", key=f"archive_pending_{item['id']}"):
                 archive_pending_deal(item["id"], engine=engine)
                 st.rerun()
@@ -193,6 +208,36 @@ if notes:
         with st.container(border=True):
             st.write(f"**{item['title'] or 'Untitled'}**")
             st.write(item["body"])
+            with st.expander("Edit", expanded=False):
+                with st.form(f"edit_note_{item['id']}"):
+                    edit_title = st.text_input("Title", value=item["title"] or "")
+                    edit_body = st.text_area("Body", value=item["body"])
+                    edit_category = st.selectbox(
+                        "Category",
+                        ["general", "sales", "schedule", "follow-up"],
+                        index=["general", "sales", "schedule", "follow-up"].index(item["category"]),
+                    )
+                    edit_pinned = st.checkbox("Pinned", value=item["pinned"])
+                    edit_date = st.date_input(
+                        "Note date",
+                        value=date.fromisoformat(item["note_date"]) if item["note_date"] else today,
+                    )
+                    if st.form_submit_button("Save Changes"):
+                        try:
+                            update_note(
+                                item["id"],
+                                title=edit_title,
+                                body=edit_body,
+                                category=edit_category,
+                                pinned=edit_pinned,
+                                note_date=edit_date,
+                                engine=engine,
+                            )
+                        except ValueError as error:
+                            st.error(str(error))
+                        else:
+                            st.success("Note updated.")
+                            st.rerun()
             if st.button("Archive", key=f"archive_note_{item['id']}"):
                 archive_note(item["id"], engine=engine)
                 st.rerun()

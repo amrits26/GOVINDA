@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+import pandas as pd
 
 from sqlalchemy import URL, create_engine
 from sqlalchemy.orm import Session
@@ -175,4 +176,53 @@ def test_sales_log_merges_imported_deal_history_by_sale_date(tmp_path):
     assert set(deals["Source"]) == {"Imported packet"}
     assert "Other store (non-counting)" in set(deals["Store"])
     assert float(deals["Units"].sum()) == 1.0
+    engine.dispose()
+
+
+def test_summarize_sales_log_ignores_missing_deal_ids(tmp_path):
+    engine = create_engine(URL.create("sqlite", database=str(tmp_path / "sales.db")))
+    seed_sales_log(engine)
+
+    deals = load_sales_log(
+        date(2026, 3, 1),
+        date(2026, 3, 31),
+        engine=engine,
+    )
+    mixed_rows = deals.to_dict("records")
+    mixed_rows.append(
+        {
+            "Date": date(2026, 3, 31),
+            "Stock Number": "IMPORTED",
+            "Year": None,
+            "Model": "Tahoe",
+            "Deal Type": "Imported",
+            "Source": "Imported packet",
+            "Store": "Imperial Chevrolet",
+            "Units": 1.0,
+            "Front Gross": None,
+            "Back Gross": None,
+            "Total Gross": None,
+            "Deal Pay": 0.0,
+            "_deal_id": None,
+        }
+    )
+    deals = pd.DataFrame(mixed_rows, columns=deals.columns)
+
+    summary = summarize_sales_log(deals, engine=engine)
+    assert summary["units"] == 11.0
+    assert summary["total_pay"] >= 0.0
+    engine.dispose()
+
+
+def test_empty_date_range_summary_is_zero(tmp_path):
+    engine = create_engine(URL.create("sqlite", database=str(tmp_path / "empty-range.db")))
+    create_db(engine)
+
+    deals = load_sales_log(
+        date(2026, 12, 1),
+        date(2026, 12, 31),
+        engine=engine,
+    )
+    assert deals.empty
+    assert summarize_sales_log(deals, engine=engine)["units"] == 0.0
     engine.dispose()

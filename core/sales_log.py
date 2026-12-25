@@ -209,7 +209,10 @@ def summarize_sales_log(
 
     pay_by_month: dict[str, dict[str, list[Decimal]]] = {}
     for deal_id in deal_ids:
-        deal = deals.loc[deals["_deal_id"] == deal_id].iloc[0]
+        matching_rows = deals.index[deals["_deal_id"] == deal_id]
+        if len(matching_rows) == 0:
+            continue
+        deal = deals.loc[matching_rows[0]]
         deal_date = deal["Date"]
         if pd.isna(deal_date):
             continue

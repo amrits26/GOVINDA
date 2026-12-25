@@ -24,8 +24,8 @@ def get_database_engine():
 engine = get_database_engine()
 deals = load_sales_log(engine=engine)
 if not deals.empty and deals["Date"].notna().any():
-    available_dates = deals["Date"].dropna()
-    default_dates = (available_dates.min(), available_dates.max())
+    today = date.today()
+    default_dates = (today.replace(day=1), today)
 else:
     default_dates = (date.today().replace(day=1), date.today())
 

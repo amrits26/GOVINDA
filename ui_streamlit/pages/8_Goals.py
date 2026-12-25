@@ -83,7 +83,7 @@ with st.form("create_goal"):
     end_date = date_columns[1].date_input("End date", value=default_end)
     target_columns = st.columns(3)
     target_units = target_columns[0].number_input(
-        "Target units", min_value=0.0, value=15.0, step=0.5
+        "Target units", min_value=0.0, value=9.0 if horizon == "monthly" else 0.0, step=0.5
     )
     target_gross = target_columns[1].number_input(
         "Target gross ($)", min_value=0.0, value=0.0, step=100.0
@@ -97,6 +97,8 @@ with st.form("create_goal"):
 if create_clicked:
     if start_date > end_date:
         st.error("Start date must be on or before end date.")
+    elif target_units == 0 and target_gross == 0 and target_pay == 0:
+        st.error("Set at least one positive unit, gross, or pay target.")
     else:
         create_goal(
             horizon,

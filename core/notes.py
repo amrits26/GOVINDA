@@ -69,3 +69,30 @@ def archive_note(note_id: int, *, engine: Optional[Engine] = None) -> None:
         row = session.get(Note, note_id)
         if row is not None:
             row.archived = 1
+
+
+def update_note(
+    note_id: int,
+    *,
+    title: Optional[str] = None,
+    body: str,
+    category: str = "general",
+    pinned: bool = False,
+    note_date: Optional[date] = None,
+    engine: Optional[Engine] = None,
+) -> None:
+    body = body.strip()
+    if not body:
+        raise ValueError("Note body is required")
+    engine = engine or get_engine()
+    create_db(engine)
+    with Session(engine) as session, session.begin():
+        row = session.get(Note, note_id)
+        if row is None:
+            raise ValueError("Note does not exist")
+        row.title = title.strip() or None if title is not None else None
+        row.body = body
+        row.category = category.strip() or "general"
+        row.pinned = 1 if pinned else 0
+        row.note_date = note_date.isoformat() if note_date else row.note_date
+        row.updated_at = date.today().isoformat()

@@ -1,4 +1,5 @@
 import streamlit as st
+from ui_streamlit.theme import inject_theme
 
 
 st.set_page_config(
@@ -6,6 +7,7 @@ st.set_page_config(
     page_icon="G",
     layout="wide",
 )
+inject_theme()
 
 st.markdown(
     """
